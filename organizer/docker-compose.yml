@@ -1,0 +1,25 @@
+# Local development only: PostgreSQL 16.
+# Production compose (app, postgres, cloudflared, backup) comes in phase 7.
+name: organizer-dev
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-organizer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-organizer}
+      POSTGRES_DB: ${POSTGRES_DB:-organizer}
+    ports:
+      # 5433 on the host to avoid clashing with any existing local Postgres.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - organizer-dev-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  organizer-dev-db:
