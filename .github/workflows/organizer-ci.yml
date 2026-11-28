@@ -1,4 +1,4 @@
-# Lint, type check, unit tests and production build for Organizer PRO.
+# Lint, type check, unit tests, production build and end-to-end tests for Organizer PRO.
 name: Organizer PRO – CI
 
 on:
@@ -13,6 +13,20 @@ jobs:
     defaults:
       run:
         working-directory: organizer
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: organizer
+          POSTGRES_PASSWORD: organizer
+          POSTGRES_DB: organizer
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U organizer" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://organizer:organizer@localhost:5433/organizer
+      AUTH_SECRET: ci-only-secret-ci-only-secret-ci-only-secret
+      APP_URL: http://localhost:3100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,3 +39,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run db:migrate
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
