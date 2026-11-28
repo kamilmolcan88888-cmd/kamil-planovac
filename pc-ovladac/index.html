@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Ovládač">
+<title>PC Ovládač</title>
+<style>
+:root {
+  --bg: #000; --fg: #fff; --sub: #a0a0a0; --bar: #1f1f1f;
+  --cobalt: #0050ef; --cyan: #1ba1e2; --lime: #60a917; --emerald: #008a00;
+  --teal: #00aba9; --crimson: #a20025; --red: #e51400; --orange: #fa6800;
+  --amber: #f0a30a; --magenta: #d80073; --violet: #aa00ff; --steel: #647687;
+  --accent: var(--cyan);
+  --gap: 6px;
+  --font: "Segoe UI", "Segoe WP", "Selawik", "Open Sans", "Noto Sans", Roboto, "Helvetica Neue", sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); }
+body { min-height: 100dvh; overflow-x: hidden; user-select: none; -webkit-user-select: none;
+  padding: env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom)); }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+
+/* ---------- hlavička (pivot) ---------- */
+header { padding: 22px 16px 10px; }
+.app-title { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.app-title span { color: var(--sub); font-weight: 400; }
+.pivot { display: flex; gap: 22px; margin-top: 2px; overflow: hidden; white-space: nowrap; }
+.pivot button { font-size: 52px; font-weight: 200; line-height: 1.1; letter-spacing: -.02em; color: #4a4a4a; transition: color .2s; }
+.pivot button[aria-selected="true"] { color: var(--fg); }
+
+/* ---------- dlaždice ---------- */
+main { padding: 6px 16px 0; perspective: 1200px; }
+.section { display: none; }
+.section.on { display: block; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap); max-width: 480px; }
+.tile { position: relative; aspect-ratio: 1; background: var(--c, var(--accent)); overflow: hidden;
+  display: flex; align-items: center; justify-content: center; transform-origin: 50% 50%;
+  transition: transform .12s ease-out, filter .12s; opacity: 0;
+  animation: turnstile .45s cubic-bezier(.1,.9,.2,1) forwards; animation-delay: calc(var(--i, 0) * 35ms); }
+.tile.m { grid-column: span 2; grid-row: span 2; }
+.tile.w { grid-column: span 4; grid-row: span 2; aspect-ratio: auto; }
+.tile svg { width: 44%; height: 44%; stroke: #fff; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tile:not(.m):not(.w) svg { width: 52%; height: 52%; }
+.tile .lbl { position: absolute; left: 8px; bottom: 6px; font-size: 14px; font-weight: 400; }
+.tile:not(.m):not(.w) .lbl { display: none; }
+.tile.press { transform: scale(.94); filter: brightness(.85); }
+.tile.ok::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash .35s; }
+.tile[disabled] { filter: grayscale(1) brightness(.5); pointer-events: none; }
+@keyframes turnstile { from { opacity: 0; transform: rotateY(-80deg) translateX(-30px); } to { opacity: 1; transform: none; } }
+@keyframes flash { 30% { opacity: .35; } }
+.group-name { font-size: 22px; font-weight: 300; margin: 22px 0 8px; color: var(--fg); }
+.group-name:first-child { margin-top: 4px; }
+
+/* živá dlaždica hlasitosti */
+.live { flex-direction: column; align-items: stretch; justify-content: flex-end; padding: 10px 10px 30px; }
+.live .num { font-size: 64px; font-weight: 200; line-height: 1; }
+.live .num small { font-size: 26px; }
+.live .meter { height: 6px; background: rgba(255,255,255,.3); margin-top: 10px; }
+.live .meter i { display: block; height: 100%; width: 0; background: #fff; transition: width .25s; }
+.live .icon { position: absolute; right: 12px; top: 12px; width: 34px; height: 34px; }
+.live.muted .num, .live.muted .meter i { opacity: .45; }
+
+/* ---------- slider (WP štýl) ---------- */
+.slider { max-width: 480px; margin: 18px 0 0; }
+.slider label { font-size: 14px; color: var(--sub); }
+.slider input { width: 100%; -webkit-appearance: none; appearance: none; background: transparent; height: 40px; margin: 0; }
+.slider input::-webkit-slider-runnable-track { height: 12px; background: linear-gradient(var(--accent),var(--accent)) 0/var(--p,0%) 100% no-repeat, #3a3a3a; }
+.slider input::-moz-range-track { height: 12px; background: #3a3a3a; }
+.slider input::-moz-range-progress { height: 12px; background: var(--accent); }
+.slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 30px; background: #fff; margin-top: -9px; border: 0; border-radius: 0; }
+.slider input::-moz-range-thumb { width: 12px; height: 30px; background: #fff; border: 0; border-radius: 0; }
+
+/* ---------- app bar ---------- */
+.appbar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bar); z-index: 5;
+  padding-bottom: env(safe-area-inset-bottom); transition: transform .25s cubic-bezier(.1,.9,.2,1); }
+.appbar .row { display: flex; justify-content: center; gap: 28px; height: 72px; align-items: center; position: relative; }
+.round { width: 48px; height: 48px; border: 2px solid #fff; border-radius: 50%; display: grid; place-items: center; }
+.round svg { width: 22px; height: 22px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.appbar .more { position: absolute; right: 14px; top: 8px; font-size: 22px; letter-spacing: 2px; padding: 0 6px; line-height: 1; }
+.appbar .menu { display: none; padding: 0 24px 16px; }
+.appbar.open .menu { display: block; }
+.appbar .menu button { display: block; font-size: 22px; font-weight: 300; padding: 8px 0; text-transform: lowercase; }
+.appbar .caps { display: none; font-size: 11px; text-align: center; margin-top: -10px; padding-bottom: 6px; }
+.appbar.open .caps { display: flex; justify-content: center; gap: 28px; }
+.appbar .caps span { width: 48px; text-align: center; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 4px; }
+.swatches button { width: 40px; height: 40px; }
+
+/* ---------- dialóg (WP message box) ---------- */
+.dlg { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 10; display: none; }
+.dlg.on { display: block; }
+.dlg .box { background: #1f1f1f; padding: calc(24px + env(safe-area-inset-top)) 20px 20px;
+  animation: drop .3s cubic-bezier(.1,.9,.2,1); }
+.dlg h2 { font-size: 26px; font-weight: 300; margin: 0 0 10px; }
+.dlg p { font-size: 16px; color: #ddd; margin: 0 0 22px; line-height: 1.4; }
+.dlg .btns { display: flex; gap: 12px; }
+.dlg .btns button { flex: 1; border: 2px solid #fff; padding: 10px; font-size: 18px; }
+.dlg .btns button:active { background: #fff; color: #000; }
+@keyframes drop { from { transform: rotateX(80deg); transform-origin: top; opacity: 0; } to { transform: none; } }
+
+/* ---------- PIN obrazovka ---------- */
+.lock { position: fixed; inset: 0; background: var(--bg); z-index: 20; display: none;
+  flex-direction: column; padding: calc(40px + env(safe-area-inset-top)) 16px 20px; }
+.lock.on { display: flex; }
+.lock h1 { font-size: 52px; font-weight: 200; margin: 0; }
+.lock .hint { color: var(--sub); font-size: 15px; margin: 6px 0 24px; }
+.lock .dots { display: flex; gap: 14px; height: 60px; align-items: center; font-size: 40px; border-bottom: 2px solid var(--accent); margin-bottom: 24px; max-width: 480px; }
+.lock .err { color: var(--red); min-height: 22px; }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); max-width: 480px; margin-top: auto; }
+.pad button { height: 64px; font-size: 30px; font-weight: 300; background: #1f1f1f; }
+.pad button:active { background: var(--accent); }
+
+/* ---------- toast ---------- */
+.toast { position: fixed; left: 0; right: 0; top: 0; background: var(--accent); padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  font-size: 15px; z-index: 30; transform: translateY(-110%); transition: transform .3s cubic-bezier(.1,.9,.2,1); }
+.toast.on { transform: none; }
+.toast b { font-weight: 600; margin-right: 6px; }
+.offline header .app-title span::after { content: " · offline"; color: var(--red); }
+
+@media (min-width: 560px) { .tile .lbl { font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .tile { animation: none; opacity: 1; } }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></symbol>
+  <symbol id="i-sleep" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12"/><path d="M8 20h8M12 16v4"/><path d="M8 8l8 4M16 8l-8 4"/></symbol>
+  <symbol id="i-cancel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
+  <symbol id="i-volup" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M15 12h6M18 9v6"/></symbol>
+  <symbol id="i-voldown" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M15 12h6"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9l5 6M21 9l-5 6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 5l9 7-9 7z"/><path d="M17 5v14M20 5v14"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5l10 7-10 7z"/><path d="M19 5v14"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5L9 12l10 7z"/><path d="M5 5v14"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></symbol>
+</svg>
+
+<header>
+  <div class="app-title">PC Ovládač <span id="host"></span></div>
+  <nav class="pivot" role="tablist">
+    <button role="tab" data-sec="start" aria-selected="true">štart</button>
+    <button role="tab" data-sec="media" aria-selected="false">médiá</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ŠTART -->
+  <section class="section on" id="sec-start">
+    <div class="grid">
+      <button class="tile w live" id="volTile" data-act="mute" style="--c:var(--cobalt)" aria-label="Hlasitosť, ťuknutím stlmíš">
+        <svg class="icon"><use href="#i-vol"/></svg>
+        <div class="num" id="volNum">–</div>
+        <div class="meter"><i id="volBar"></i></div>
+        <span class="lbl">hlasitosť</span>
+      </button>
+      <button class="tile m" data-act="vol_down" data-repeat style="--c:var(--cyan)"><svg><use href="#i-voldown"/></svg><span class="lbl">tichšie</span></button>
+      <button class="tile m" data-act="vol_up" data-repeat style="--c:var(--cyan)"><svg><use href="#i-volup"/></svg><span class="lbl">hlasnejšie</span></button>
+    </div>
+
+    <div class="group-name">napájanie</div>
+    <div class="grid">
+      <button class="tile m" data-act="shutdown" data-confirm style="--c:var(--crimson)"><svg><use href="#i-power"/></svg><span class="lbl">vypnúť</span></button>
+      <button class="tile m" data-act="restart" data-confirm style="--c:var(--orange)"><svg><use href="#i-restart"/></svg><span class="lbl">reštartovať</span></button>
+      <button class="tile" data-act="sleep" data-confirm style="--c:var(--violet)" aria-label="uspať"><svg><use href="#i-sleep"/></svg></button>
+      <button class="tile" data-act="lock" style="--c:var(--steel)" aria-label="zamknúť"><svg><use href="#i-lock"/></svg></button>
+      <button class="tile" data-act="monitor_off" style="--c:var(--teal)" aria-label="vypnúť monitor"><svg><use href="#i-monitor"/></svg></button>
+      <button class="tile" data-act="cancel" id="cancelTile" style="--c:var(--lime)" aria-label="zrušiť vypnutie"><svg><use href="#i-cancel"/></svg></button>
+    </div>
+  </section>
+
+  <!-- MÉDIÁ -->
+  <section class="section" id="sec-media">
+    <div class="grid">
+      <button class="tile w" data-act="play" style="--c:var(--magenta)"><svg style="width:30%;height:60%"><use href="#i-play"/></svg><span class="lbl">prehrať / pauza</span></button>
+      <button class="tile m" data-act="prev" style="--c:var(--emerald)"><svg><use href="#i-prev"/></svg><span class="lbl">predošlá</span></button>
+      <button class="tile m" data-act="next" style="--c:var(--emerald)"><svg><use href="#i-next"/></svg><span class="lbl">ďalšia</span></button>
+      <button class="tile m" data-act="vol_down" data-repeat style="--c:var(--cyan)"><svg><use href="#i-voldown"/></svg><span class="lbl">tichšie</span></button>
+      <button class="tile m" data-act="vol_up" data-repeat style="--c:var(--cyan)"><svg><use href="#i-volup"/></svg><span class="lbl">hlasnejšie</span></button>
+      <button class="tile w" data-act="mute" style="--c:var(--cobalt)"><svg style="width:30%;height:60%"><use href="#i-mute"/></svg><span class="lbl">stlmiť</span></button>
+    </div>
+  </section>
+
+  <div class="slider" id="slider" hidden>
+    <label for="volRange">hlasitosť systému</label>
+    <input type="range" id="volRange" min="0" max="100" step="1">
+  </div>
+</main>
+
+<div class="appbar" id="appbar">
+  <div class="row">
+    <button class="round" id="btnRefresh" aria-label="obnoviť"><svg><use href="#i-refresh"/></svg></button>
+    <button class="round" data-act="mute" aria-label="stlmiť"><svg><use href="#i-mute"/></svg></button>
+    <button class="round" data-act="lock" aria-label="zamknúť"><svg><use href="#i-lock"/></svg></button>
+    <button class="more" id="btnMore" aria-label="viac">•••</button>
+  </div>
+  <div class="caps"><span>obnoviť</span><span>stlmiť</span><span>zamknúť</span></div>
+  <div class="menu">
+    <div style="color:var(--sub);font-size:14px">farba motívu</div>
+    <div class="swatches" id="swatches"></div>
+    <button id="btnLogout">zmeniť pin</button>
+  </div>
+</div>
+
+<div class="dlg" id="dlg" role="dialog" aria-modal="true">
+  <div class="box">
+    <h2 id="dlgTitle"></h2>
+    <p id="dlgText"></p>
+    <div class="btns"><button id="dlgYes">áno</button><button id="dlgNo">zrušiť</button></div>
+  </div>
+</div>
+
+<div class="lock" id="lock">
+  <h1>pin</h1>
+  <div class="hint">Zadaj PIN, ktorý vypísal server na PC.</div>
+  <div class="dots" id="dots"></div>
+  <div class="err" id="err"></div>
+  <div class="pad" id="pad"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const store = {
+  get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }
+};
+let pin = store.get("pin") || "";
+
+/* ---------- farba motívu ---------- */
+const ACCENTS = ["cyan","cobalt","lime","emerald","teal","red","crimson","magenta","violet","orange","amber","steel"];
+function setAccent(name) { document.documentElement.style.setProperty("--accent", `var(--${name})`); store.set("accent", name); }
+setAccent(store.get("accent") || "cyan");
+ACCENTS.forEach(a => {
+  const b = document.createElement("button");
+  b.style.background = `var(--${a})`; b.setAttribute("aria-label", a);
+  b.onclick = () => setAccent(a);
+  $("#swatches").append(b);
+});
+
+/* ---------- API ---------- */
+const NAMES = { shutdown:"vypnúť", restart:"reštartovať", cancel:"zrušené", sleep:"uspať", lock:"zamknuté",
+  monitor_off:"monitor vypnutý", vol_up:"hlasnejšie", vol_down:"tichšie", mute:"stlmiť", play:"prehrať / pauza", next:"ďalšia", prev:"predošlá" };
+
+async function api(method, path) {
+  const r = await fetch(path, { method, headers: { "X-Pin": pin } });
+  if (r.status === 401) { showLock("Nesprávny PIN."); throw new Error("pin"); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
+  document.body.classList.remove("offline");
+  return r.json();
+}
+
+function renderVolume(v) {
+  const tile = $("#volTile");
+  if (!v) { $("#volNum").innerHTML = "<small>+ / −</small>"; $("#volBar").style.width = "0"; $("#slider").hidden = true; return; }
+  $("#volNum").innerHTML = `${v.level}<small>%</small>`;
+  $("#volBar").style.width = v.level + "%";
+  tile.classList.toggle("muted", v.muted);
+  tile.querySelector(".lbl").textContent = v.muted ? "stlmené" : "hlasitosť";
+  $("#slider").hidden = false;
+  if (document.activeElement !== $("#volRange")) { $("#volRange").value = v.level; $("#volRange").style.setProperty("--p", v.level + "%"); }
+}
+
+async function refresh() {
+  try {
+    const s = await api("GET", "/api/status");
+    $("#host").textContent = "· " + s.host;
+    renderVolume(s.volume);
+  } catch (e) { if (e.message !== "pin") document.body.classList.add("offline"); }
+}
+
+let toastT;
+function toast(title, text = "") {
+  const t = $("#toast");
+  t.innerHTML = `<b>${title}</b>${text}`;
+  t.classList.add("on"); clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove("on"), 2600);
+}
+
+async function run(act, el, quiet) {
+  try {
+    const r = await api("POST", "/api/action/" + act);
+    if (r.volume !== undefined) renderVolume(r.volume);
+    if (el) { el.classList.remove("ok"); void el.offsetWidth; el.classList.add("ok"); }
+    if (act === "shutdown" || act === "restart") toast(NAMES[act], "PC sa vypne o chvíľu. Zrušíš zelenou dlaždicou.");
+    else if (!quiet && !act.startsWith("vol")) toast(NAMES[act]);
+    if (navigator.vibrate) navigator.vibrate(12);
+  } catch (e) {
+    if (e.message !== "pin") { document.body.classList.add("offline"); toast("chyba", " PC neodpovedá."); }
+  }
+}
+
+/* ---------- potvrdenie ---------- */
+const CONFIRM = {
+  shutdown: ["vypnúť PC?", "Počítač sa vypne o 15 sekúnd. Neuložená práca sa môže stratiť."],
+  restart: ["reštartovať PC?", "Počítač sa reštartuje o 15 sekúnd."],
+  sleep: ["uspať PC?", "Počítač prejde do režimu spánku."]
+};
+function confirmDlg(act) {
+  return new Promise(res => {
+    const [t, p] = CONFIRM[act];
+    $("#dlgTitle").textContent = t; $("#dlgText").textContent = p;
+    $("#dlg").classList.add("on");
+    const done = v => { $("#dlg").classList.remove("on"); res(v); };
+    $("#dlgYes").onclick = () => done(true);
+    $("#dlgNo").onclick = () => done(false);
+    $("#dlg").onclick = e => { if (e.target.id === "dlg") done(false); };
+  });
+}
+
+/* ---------- dlaždice: tilt + opakovanie pri držaní ---------- */
+document.querySelectorAll(".tile").forEach((t, i) => t.style.setProperty("--i", i % 8));
+document.addEventListener("pointerdown", e => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  el.classList.add("press");
+  if (el.hasAttribute("data-repeat")) {
+    run(el.dataset.act, el, true);
+    el._rep = setTimeout(function loop() { run(el.dataset.act, null, true); el._rep = setTimeout(loop, 160); }, 450);
+  }
+});
+const release = e => {
+  const el = e.target.closest && e.target.closest("[data-act]");
+  document.querySelectorAll(".press").forEach(p => { p.classList.remove("press"); clearTimeout(p._rep); });
+  return el;
+};
+document.addEventListener("pointerup", async e => {
+  const el = release(e);
+  if (!el || el.hasAttribute("data-repeat")) return;
+  const act = el.dataset.act;
+  if (el.hasAttribute("data-confirm") && !(await confirmDlg(act))) return;
+  run(act, el);
+});
+document.addEventListener("pointercancel", release);
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+/* ---------- slider ---------- */
+let sliderT;
+$("#volRange").addEventListener("input", e => {
+  const v = e.target.value;
+  e.target.style.setProperty("--p", v + "%");
+  $("#volNum").innerHTML = `${v}<small>%</small>`; $("#volBar").style.width = v + "%";
+  clearTimeout(sliderT);
+  sliderT = setTimeout(() => api("POST", "/api/volume?level=" + v).catch(() => {}), 60);
+});
+
+/* ---------- pivot (aj swipe) ---------- */
+const secs = ["start", "media"];
+function go(name) {
+  document.querySelectorAll(".pivot button").forEach(b => b.setAttribute("aria-selected", b.dataset.sec === name));
+  document.querySelectorAll(".section").forEach(s => {
+    const on = s.id === "sec-" + name;
+    s.classList.toggle("on", on);
+    if (on) s.querySelectorAll(".tile").forEach(t => { t.style.animation = "none"; void t.offsetWidth; t.style.animation = ""; });
+  });
+  const pv = $(".pivot"); const active = pv.querySelector(`[data-sec="${name}"]`);
+  pv.prepend(active); // aktívna položka pivotu je vždy vľavo, ako na WP
+}
+document.querySelectorAll(".pivot button").forEach(b => b.onclick = () => go(b.dataset.sec));
+let sx = null, sy = 0;
+$("main").addEventListener("touchstart", e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+$("main").addEventListener("touchend", e => {
+  if (sx == null || document.activeElement === $("#volRange")) return;
+  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    const cur = secs.indexOf($(".pivot [aria-selected=true]").dataset.sec);
+    go(secs[(cur + (dx < 0 ? 1 : secs.length - 1)) % secs.length]);
+  }
+});
+
+/* ---------- app bar ---------- */
+$("#btnMore").onclick = () => $("#appbar").classList.toggle("open");
+$("#btnRefresh").onclick = () => { refresh(); toast("obnovené"); };
+$("#btnLogout").onclick = () => { $("#appbar").classList.remove("open"); showLock(); };
+
+/* ---------- PIN ---------- */
+let entry = "";
+function drawDots() { $("#dots").textContent = "●".repeat(entry.length); }
+function showLock(msg = "") { entry = ""; drawDots(); $("#err").textContent = msg; $("#lock").classList.add("on"); }
+["1","2","3","4","5","6","7","8","9","⌫","0","ok"].forEach(k => {
+  const b = document.createElement("button"); b.textContent = k;
+  b.onclick = async () => {
+    if (k === "⌫") entry = entry.slice(0, -1);
+    else if (k === "ok") {
+      pin = entry; store.set("pin", pin);
+      $("#lock").classList.remove("on"); $("#err").textContent = "";
+      await refresh(); return;
+    } else if (entry.length < 12) entry += k;
+    drawDots();
+  };
+  $("#pad").append(b);
+});
+
+if (!pin) showLock(); else refresh();
+setInterval(() => { if (!document.hidden && !$("#lock").classList.contains("on")) refresh(); }, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>
