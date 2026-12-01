@@ -1,0 +1,9 @@
+{
+  "name": "Vietnam Strike",
+  "short_name": "Vietnam Strike",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#101a0c",
+  "theme_color": "#1b2a14"
+}

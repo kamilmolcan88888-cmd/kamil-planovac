@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b2a14">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Vietnam Strike</title>
+<style>
+  :root { --acc:#ffb020; --us:#4da3ff; --nva:#ff5a4d; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; touch-action:none; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#101a0c; color:#fff; font-family:system-ui,"Segoe UI",Roboto,sans-serif; }
+  canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .hud { position:fixed; pointer-events:none; text-shadow:0 1px 3px #000; }
+  #menu { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(8,16,6,.55); z-index:20; }
+  #menu .card { width:min(92vw,440px); max-height:96vh; overflow:auto; padding:18px 20px; background:rgba(16,26,12,.88); border:1px solid #4b5e2f; border-radius:14px; text-align:center; touch-action:pan-y; }
+  #menu h1 { margin:0 0 2px; font-size:30px; letter-spacing:2px; color:var(--acc); }
+  #menu p { margin:6px 0; font-size:13px; opacity:.85; line-height:1.4; }
+  #menu input[type=text] { width:100%; padding:12px; font-size:17px; border-radius:8px; border:1px solid #4b5e2f; background:#0c1409; color:#fff; text-align:center; user-select:text; -webkit-user-select:text; touch-action:auto; }
+  #menu label { display:block; margin-top:10px; font-size:12px; opacity:.8; }
+  #menu input[type=range] { width:100%; touch-action:auto; }
+  #play { margin-top:14px; width:100%; padding:14px; font-size:20px; font-weight:800; letter-spacing:2px; color:#1b1200; background:var(--acc); border:0; border-radius:10px; }
+  #play:disabled { opacity:.5; }
+  #status { min-height:18px; font-size:12px; color:#ff9; }
+  #rotate { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; background:#101a0c; font-size:20px; text-align:center; padding:30px; }
+  @media (orientation:portrait) { body.touch #rotate { display:flex; } }
+
+  #tickets { top:6px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; font-weight:800; font-size:18px; }
+  #tickets .t { padding:2px 10px; border-radius:6px; background:rgba(0,0,0,.45); min-width:54px; text-align:center; }
+  #tickets .us { color:var(--us); } #tickets .nva { color:var(--nva); }
+  #pts { display:flex; gap:5px; }
+  #pts .p { width:26px; height:26px; border-radius:50%; background:rgba(0,0,0,.5); border:2px solid #888; font-size:13px; line-height:22px; text-align:center; }
+  #mini { top:6px; left:6px; width:120px; height:120px; border-radius:50%; background:rgba(0,0,0,.35); border:2px solid rgba(255,255,255,.35); }
+  #feed { top:6px; right:70px; width:230px; font-size:13px; text-align:right; }
+  #feed div { margin-bottom:2px; padding:1px 6px; background:rgba(0,0,0,.4); border-radius:4px; display:inline-block; }
+  #feed br { line-height:0; }
+  #cross { top:50%; left:50%; width:22px; height:22px; margin:-11px 0 0 -11px; }
+  #cross::before,#cross::after { content:""; position:absolute; background:rgba(255,255,255,.85); }
+  #cross::before { left:10px; top:0; width:2px; height:22px; -webkit-mask:linear-gradient(#000 0 8px,transparent 8px 14px,#000 14px); mask:linear-gradient(#000 0 8px,transparent 8px 14px,#000 14px); }
+  #cross::after { top:10px; left:0; height:2px; width:22px; -webkit-mask:linear-gradient(90deg,#000 0 8px,transparent 8px 14px,#000 14px); mask:linear-gradient(90deg,#000 0 8px,transparent 8px 14px,#000 14px); }
+  #hitm { top:50%; left:50%; width:30px; height:30px; margin:-15px 0 0 -15px; opacity:0; transition:opacity .25s; }
+  #hitm::before,#hitm::after { content:""; position:absolute; left:14px; top:-2px; width:3px; height:34px; background:#fff; transform:rotate(45deg); }
+  #hitm::after { transform:rotate(-45deg); }
+  #hitm.head::before,#hitm.head::after { background:#ff3b30; }
+  #dmg { inset:0; background:radial-gradient(ellipse at center, transparent 45%, rgba(200,0,0,.75) 100%); opacity:0; }
+  #vitals { bottom:10px; left:50%; transform:translateX(-50%); display:flex; gap:14px; align-items:flex-end; }
+  #hpbar { width:150px; height:14px; background:rgba(0,0,0,.55); border:1px solid rgba(255,255,255,.4); border-radius:7px; overflow:hidden; }
+  #hpfill { height:100%; width:100%; background:#5bd35b; transition:width .15s; }
+  #ammo { font-size:26px; font-weight:800; line-height:1; } #ammo small { font-size:13px; opacity:.8; }
+  #msg { top:28%; width:100%; text-align:center; font-size:26px; font-weight:800; color:var(--acc); }
+  #msg small { display:block; font-size:15px; color:#fff; font-weight:500; }
+  #killmsg { top:40%; width:100%; text-align:center; font-size:20px; font-weight:800; color:#ff6; opacity:0; transition:opacity .4s; }
+  #score { inset:0; display:none; align-items:center; justify-content:center; z-index:15; pointer-events:none; }
+  #score .box { background:rgba(0,0,0,.72); border-radius:10px; padding:10px 16px; min-width:min(90vw,520px); max-height:90vh; overflow:hidden; font-size:13px; }
+  #score table { width:100%; border-collapse:collapse; } #score td,#score th { padding:2px 6px; text-align:left; }
+  #score .us td:first-child { color:var(--us); } #score .nva td:first-child { color:var(--nva); }
+  #score tr.me { background:rgba(255,255,255,.15); }
+
+  /* dotykové ovládanie */
+  #touch { display:none; }
+  body.touch #touch { display:block; }
+  body.touch.playing #cross { display:block; }
+  #joyBase { position:fixed; width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%; border:2px solid rgba(255,255,255,.35); background:rgba(255,255,255,.08); display:none; pointer-events:none; }
+  #joyKnob { position:absolute; width:50px; height:50px; left:35px; top:35px; border-radius:50%; background:rgba(255,255,255,.4); }
+  .tb { position:fixed; border-radius:50%; background:rgba(255,255,255,.14); border:2px solid rgba(255,255,255,.5); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; color:#fff; text-shadow:0 1px 3px #000; }
+  .tb.on { background:rgba(255,176,32,.5); }
+  #bFire { right:max(18px,env(safe-area-inset-right)); bottom:22px; width:96px; height:96px; font-size:15px; background:rgba(255,80,40,.25); border-color:#ff7a50; }
+  #bFire2 { left:max(150px,18vw); bottom:30px; width:70px; height:70px; font-size:12px; background:rgba(255,80,40,.2); border-color:#ff7a50; }
+  #bJump { right:max(124px,env(safe-area-inset-right)); bottom:100px; width:64px; height:64px; }
+  #bRel { right:max(24px,env(safe-area-inset-right)); bottom:130px; width:56px; height:56px; }
+  #bScore { top:8px; right:max(8px,env(safe-area-inset-right)); width:50px; height:34px; border-radius:8px; font-size:12px; }
+</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<canvas id="mini" class="hud" width="120" height="120"></canvas>
+<div id="tickets" class="hud"><div class="t us" id="tkUS">150</div><div id="pts"><div class="p">A</div><div class="p">B</div><div class="p">C</div></div><div class="t nva" id="tkNVA">150</div></div>
+<div id="feed" class="hud"></div>
+<div id="cross" class="hud"></div>
+<div id="hitm" class="hud"></div>
+<div id="dmg" class="hud"></div>
+<div id="vitals" class="hud"><div><div id="hpbar"><div id="hpfill"></div></div><div id="teamlbl" style="font-size:12px;margin-top:2px"></div></div><div id="ammo">30<small> / 30</small></div></div>
+<div id="msg" class="hud"></div>
+<div id="killmsg" class="hud"></div>
+<div id="score"><div class="box" id="scoreBox"></div></div>
+
+<div id="touch">
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <div class="tb" id="bFire" data-btn="fire">PAĽBA</div>
+  <div class="tb" id="bFire2" data-btn="fire">PAĽBA</div>
+  <div class="tb" id="bJump" data-btn="jump">SKOK</div>
+  <div class="tb" id="bRel" data-btn="reload">NABIŤ</div>
+  <div class="tb" id="bScore" data-btn="score">SKÓRE</div>
+</div>
+
+<div id="menu"><div class="card">
+  <h1>VIETNAM STRIKE</h1>
+  <p>Multiplayer FPS · USA vs. NVA · Conquest 3 bodov · boti dopĺňajú tímy</p>
+  <input type="text" id="name" maxlength="14" placeholder="Tvoja prezývka" autocomplete="off">
+  <label>Citlivosť otáčania <input type="range" id="sens" min="3" max="20" value="9"></label>
+  <button id="play">HRAŤ</button>
+  <div id="status"></div>
+  <p id="help"></p>
+</div></div>
+<div id="rotate">📱 Otoč telefón na šírku</div>
+<script type="module" src="/game.js"></script>
+</body>
+</html>

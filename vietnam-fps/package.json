@@ -1,0 +1,8 @@
+{
+  "name": "vietnam-strike",
+  "version": "1.0.0",
+  "description": "Mobilná multiplayer FPS v štýle Battlefield Vietnam (prehliadač + Node server)",
+  "type": "module",
+  "scripts": { "start": "node server.mjs", "test": "node test/bot-client.mjs" },
+  "dependencies": { "three": "^0.170.0", "ws": "^8.18.0" }
+}
