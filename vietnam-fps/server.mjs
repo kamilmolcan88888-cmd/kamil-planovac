@@ -1,5 +1,7 @@
 // Vietnam Strike – herný server (HTTP + WebSocket, autoritatívne zásahy, boti, Conquest body)
 import http from 'node:http';
+import https from 'node:https';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,9 +29,20 @@ const ROUTES = [
   ['/shared/', path.join(__dirname, 'shared/')],
   ['/', path.join(__dirname, 'public/')],
 ];
-const server = http.createServer((req, res) => {
+const TLS_KEY = process.env.TLS_KEY || path.join(__dirname, 'certs/key.pem');
+const TLS_CERT = process.env.TLS_CERT || path.join(__dirname, 'certs/cert.pem');
+const useTls = fs.existsSync(TLS_KEY) && fs.existsSync(TLS_CERT);
+function lanUrls() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) for (const i of list || []) {
+    if (i.family === 'IPv4' && !i.internal) out.push(`${useTls ? 'https' : 'http'}://${i.address}:${PORT}`);
+  }
+  return out;
+}
+const handler = (req, res) => {
   let url = decodeURIComponent((req.url || '/').split('?')[0]);
   if (url === '/healthz') { res.end('ok'); return; }
+  if (url === '/lan') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ urls: lanUrls() })); return; }
   if (url.endsWith('/')) url += 'index.html';
   for (const [prefix, dir] of ROUTES) {
     if (!url.startsWith(prefix)) continue;
@@ -43,7 +56,8 @@ const server = http.createServer((req, res) => {
     return;
   }
   res.writeHead(404); res.end('Not found');
-});
+};
+const server = useTls ? https.createServer({ key: fs.readFileSync(TLS_KEY), cert: fs.readFileSync(TLS_CERT) }, handler) : http.createServer(handler);
 
 function createRoom(code, mapId, botsPerTeam) {
   const M = MAPS[mapId];
@@ -116,7 +130,7 @@ let nextVid = 1;
 function makeVehicle(sp) {
   const def = VEHICLES[sp.type];
   const v = { id: nextVid++, type: sp.type, team: sp.team, x: sp.x, z: sp.z, y: M.heightAt(sp.x, sp.z), yaw: sp.team ? Math.PI : 0, pitch: 0, roll: 0,
-    hp: def.hp, tyaw: sp.team ? Math.PI : 0, tpitch: 0, seats: def.seats.map(() => 0), dead: false, respawnAt: 0, idleT: 0, home: sp, lastAttacker: 0 };
+    hp: def.hp, tyaw: sp.team ? Math.PI : 0, tpitch: 0, seats: def.seats.map(() => 0), dead: false, respawnAt: 0, idleT: 0, home: sp, lastAttacker: 0, sink: 0, wsp: 0, steer: 0 };
   vehicles.push(v);
   return v;
 }
@@ -386,7 +400,7 @@ const turnTo = (a, b, maxStep) => { const d = angDiff(a, b); return a + Math.max
 function resetVehicle(v) {
   const def = VEHICLES[v.type];
   v.x = v.home.x; v.z = v.home.z; v.y = M.heightAt(v.x, v.z); v.yaw = v.tyaw = v.home.team ? Math.PI : 0; v.pitch = v.roll = v.tpitch = 0;
-  v.hp = def.hp; v.dead = false; v.team = v.home.team; v.idleT = 0;
+  v.hp = def.hp; v.dead = false; v.team = v.home.team; v.idleT = 0; v.sink = v.wsp = v.steer = 0;
   broadcast({ t: 'vreset', id: v.id });
 }
 
@@ -461,7 +475,7 @@ function tick() {
     p: [...players.values()].map((p) => [p.id, r2(p.x), r2(p.y), r2(p.z), r2(p.yaw), r2(p.pitch), Math.round(p.hp), p.alive ? 1 : 0]),
     pts: game.pts.map((s) => [s.owner, r2(s.prog)]),
     tk: game.tickets,
-    v: vehicles.map((v) => [v.id, v.type, v.team, r2(v.x), r2(v.y), r2(v.z), r2(v.yaw), r2(v.pitch), r2(v.roll), Math.round(v.hp), r2(v.tyaw), r2(v.tpitch), v.seats, v.dead ? 1 : 0]),
+    v: vehicles.map((v) => [v.id, v.type, v.team, r2(v.x), r2(v.y), r2(v.z), r2(v.yaw), r2(v.pitch), r2(v.roll), Math.round(v.hp), r2(v.tyaw), r2(v.tpitch), v.seats, v.dead ? 1 : 0, r2(v.sink), r2(v.wsp), r2(v.steer)]),
   });
   for (const p of players.values()) if (p.ws && p.ws.readyState === 1) p.ws.send(msg);
 }
@@ -512,6 +526,8 @@ function onMessage(me, m) {
       const g = M.heightAt(v.x, v.z);
       v.y = Math.max(g - 1, Math.min(g + 160, y));
       v.yaw = f[3]; v.pitch = f[4]; v.roll = f[5]; v.tyaw = f[6]; v.tpitch = Math.max(-0.4, Math.min(0.8, f[7]));
+      const cl = (n, a, b) => Math.max(a, Math.min(b, Number.isFinite(+n) ? +n : 0));
+      v.sink = cl(m.sk, 0, 1.5); v.wsp = cl(m.ws, -60, 60); v.steer = cl(m.st, -1, 1);
     } else if (m.t === 'enter') enterVehicle(me);
     else if (m.t === 'exit') { if (me.seat) leaveSeat(me); }
     else if (m.t === 'seat') { if (me.seat) cycleSeat(me); }
@@ -606,4 +622,8 @@ setInterval(() => {
   for (const [code, r] of rooms) if (r.emptyFor > 30000) { r.destroy(); rooms.delete(code); console.log(`miestnosť ${code} zrušená – aktívnych: ${rooms.size}`); }
 }, 15000);
 
-server.listen(PORT, '0.0.0.0', () => console.log(`Vietnam Strike beží na http://0.0.0.0:${PORT}`));
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Vietnam Strike beží (port ${PORT}${useTls ? ', HTTPS' : ''})`);
+  const urls = lanUrls();
+  console.log(urls.length ? `Na domácej WiFi sa pripoj z mobilu/PC na:\n  ${urls.join('\n  ')}` : 'Nenašiel som sieťovú adresu – si pripojený k WiFi/LAN?');
+});

@@ -167,3 +167,11 @@ export function navUpdate(dt) {
   if (pad.edge[1]) { if (!$('scr-main').hidden || !$('scr-pause').hidden) { if (!$('scr-pause').hidden) ui.onResume?.(); } else back(); }
   if (pad.edge[9] && !$('scr-pause').hidden) ui.onResume?.();
 }
+
+// ---------- adresa servera pre kamarátov na rovnakej WiFi ----------
+fetch('/lan').then((r) => r.json()).then(({ urls }) => {
+  if (!urls?.length) return;
+  const here = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  const t = `📶 Na rovnakej WiFi sa kamaráti pripoja na: ${urls.join(' alebo ')}${here ? '' : ''}`;
+  $('lanC').textContent = t; $('lanP').textContent = t;
+}).catch(() => {});

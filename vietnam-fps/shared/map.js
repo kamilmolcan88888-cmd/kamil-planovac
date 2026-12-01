@@ -55,7 +55,7 @@ const DEFS = {
       { name: 'Ostrov', x: 0, z: 30, r: 13, h: 0.5 },
       { name: 'Kopec', x: 60, z: 100, r: 13 },
     ],
-    ring: 'hut',
+    ring: 'hut', base: 1, mud: { scale: 14, thr: 0.68, maxH: 2.2, bank: 9 },
     buildings: [
       { x: -100, z: -100, w: 9, d: 7, h: 3.2, door: 'e', style: 'house' }, { x: -48, z: -108, w: 9, d: 7, h: 3.2, door: 'w', style: 'house' },
       { x: -100, z: -65, w: 8, d: 6, h: 3.2, door: 'e', style: 'house' }, { x: -46, z: -62, w: 8, d: 6, h: 3.2, door: 'w', style: 'house' },
@@ -86,7 +86,7 @@ const DEFS = {
       { name: 'Oáza', x: 0, z: 10, r: 13, h: 0.5 },
       { name: 'Pevnosť', x: 75, z: 95, r: 13 },
     ],
-    ring: 'adobe',
+    ring: 'adobe', base: 3, mud: { scale: 20, thr: 0.8, maxH: 4, bank: 6 },
     buildings: [
       { x: -115, z: -100, w: 9, d: 7, h: 3.2, door: 'e', style: 'adobe' }, { x: -55, z: -105, w: 9, d: 7, h: 3.2, door: 'w', style: 'adobe' },
       { x: -128, z: -82, w: 8, d: 6, h: 3.2, door: 'e', style: 'adobe' }, { x: -50, z: -84, w: 8, d: 6, h: 3.2, door: 'w', style: 'adobe' },
@@ -156,6 +156,23 @@ function createMap(def) {
     return h;
   }
 
+  // povrch pod bodom: 0 pevná zem, 1 tráva, 2 blato / mäkká zem, 3 piesok, 4 voda (depth = hĺbka blata 0..1)
+  const surf = { id: 1, depth: 0 };
+  const mudDef = def.mud || { scale: 16, thr: 0.8, maxH: 2, bank: 6 };
+  function surfaceAt(x, z) {
+    const h = heightAt(x, z);
+    surf.depth = 0;
+    if (h < WATER_Y - 0.1) { surf.id = 4; surf.depth = 1; return surf; }
+    for (let i = 0; i < ZONES.length; i++) { const zn = ZONES[i]; if ((x - zn.x) ** 2 + (z - zn.z) ** 2 < (zn.r * 1.15) ** 2) { surf.id = 0; return surf; } }
+    let mud = 0;
+    const wd = waterDist(x, z);
+    if (wd < mudDef.bank && h < 1.3) mud = 1 - wd / mudDef.bank;
+    const n = vnoise(x / mudDef.scale + 200, z / mudDef.scale + 200);
+    if (n > mudDef.thr && h < mudDef.maxH) mud = Math.max(mud, Math.min(1, (n - mudDef.thr) / 0.1));
+    if (mud > 0.2) { surf.id = 2; surf.depth = Math.min(1, mud); return surf; }
+    surf.id = def.base ?? 1; surf.depth = 1; return surf;
+  }
+
   function addBox(x, z, hx, hz, h, kind, o = {}) {
     const y0 = o.y0 ?? Math.min(heightAt(x - hx, z - hz), heightAt(x + hx, z - hz), heightAt(x - hx, z + hz), heightAt(x + hx, z + hz)) - 0.3;
     const b = { x, z, hx, hz, y0, h, kind, nc: !!o.nc, col: o.col };
@@ -217,7 +234,7 @@ function createMap(def) {
       addBox(p.x + Math.cos(a) * 5.5, p.z + Math.sin(a) * 5.5, along ? 1.8 : 0.35, along ? 0.35 : 1.8, 1.1, 'wall');
     }
   }
-  for (const s of SPAWNS) for (let k = -2; k <= 2; k++) addBox(s.x + k * 7, s.z + (s.z > 0 ? -14 : 14), 2.2, 0.4, 1.1, 'wall');
+  for (const s of SPAWNS) for (const k of [-3, -2, 2, 3]) addBox(s.x + k * 7, s.z + (s.z > 0 ? -14 : 14), 2.2, 0.4, 1.1, 'wall'); // medzera uprostred pre vozidlá
 
   // ---- vegetácia, skaly
   const keepOut = [...POINTS.map((p) => [p.x, p.z, 22]), ...SPAWNS.map((s) => [s.x, s.z, 26])];
@@ -297,7 +314,7 @@ function createMap(def) {
 
   return {
     id: def.id, name: def.name, style: def.style, HALF, EYE, WATER_Y, POINTS, SPAWNS, TREES, BOXES, BUSHES, BUILDINGS,
-    RIVER_PATHS, LAKES: lakes, VEHICLE_SPAWNS: def.vehicles || VEHICLE_SPAWNS, heightAt, collide, rayBlocked, waterDist,
+    RIVER_PATHS, LAKES: lakes, VEHICLE_SPAWNS: def.vehicles || VEHICLE_SPAWNS, heightAt, collide, rayBlocked, waterDist, surfaceAt,
   };
 }
 

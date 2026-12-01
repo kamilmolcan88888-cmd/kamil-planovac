@@ -216,6 +216,18 @@ export function buildTank(team) {
   if (tz.z > 0.01) holder.rotation.y = Math.PI;
   g.userData = { holder, model: m, turret: m.getObjectByName('TurretPivot'), turretBase: m.getObjectByName('TurretPivot')?.rotation.y || 0, muzzle: m.getObjectByName('Muzzle'), size: sz, mgs: {} };
   const mg = buildMG(); mg.position.set(0, 2.55, 0.9); g.add(mg); g.userData.mgs[1] = mg;
+  // pásy: pruhy s posúvanou textúrou (animácia jazdy)
+  const stripe = document.createElement('canvas'); stripe.width = 64; stripe.height = 8;
+  const sx = stripe.getContext('2d'); sx.fillStyle = '#2b2b27'; sx.fillRect(0, 0, 64, 8); sx.fillStyle = '#4a4a42';
+  for (let i = 0; i < 8; i++) sx.fillRect(i * 8, 0, 4, 8);
+  g.userData.trackTex = [];
+  const tw = g.userData.size.x * (6.4 / Math.max(g.userData.size.x, g.userData.size.z));
+  for (const side of [-1, 1]) {
+    const tex = new THREE.CanvasTexture(stripe); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(8, 1); tex.colorSpace = THREE.SRGBColorSpace;
+    const pl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.5, 5.4), new THREE.MeshLambertMaterial({ map: tex }));
+    pl.position.set(side * (tw / 2 + 0.02), 0.38, 0.1);
+    const mm = pl.material.map; g.add(pl); g.userData.trackTex.push(mm);
+  }
   // vlajka tímu
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.3), new THREE.MeshBasicMaterial({ color: team ? 0xff5a4d : 0x4da3ff, side: THREE.DoubleSide }));
   fl.position.set(0.4, 3.0, 1.4); g.add(fl);

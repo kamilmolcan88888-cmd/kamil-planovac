@@ -58,7 +58,7 @@
   .pad-info { margin-top:12px; padding:8px 10px; border-radius:8px; background:rgba(255,255,255,.06); font-size:12.5px; text-align:left; line-height:1.45; }
   .pad-info b.ok { color:#7ee07e; } .pad-info b.no { color:#ffb86b; }
   .map-tbl { width:100%; font-size:12px; border-collapse:collapse; margin-top:6px; } .map-tbl td { padding:2px 4px; text-align:left; border-bottom:1px solid rgba(255,255,255,.08); } .map-tbl td:first-child { opacity:.85; width:46%; }
-  #help { font-size:12px; opacity:.7; }
+  .lan { color:#9fd8ff; opacity:1 !important; word-break:break-all; user-select:text; -webkit-user-select:text; }
   #rotate { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; background:#101a0c; font-size:20px; text-align:center; padding:30px; }
   @media (orientation:portrait) { body.touch.playing #rotate { display:flex; } }
 
@@ -202,6 +202,7 @@
     <div class="status" id="stC"></div>
     <button class="mbtn small" data-back>SPÄŤ</button>
     <p class="sub">Po vytvorení dostaneš 4-znakový kód, ktorý pošli kamarátom.</p>
+    <p class="sub lan" id="lanC"></p>
   </div>
 
   <div class="card" id="scr-join" data-screen hidden>
@@ -270,6 +271,7 @@
     <button class="mbtn" id="bPauseSet">NASTAVENIA</button>
     <button class="mbtn" id="bCopy">KOPÍROVAŤ KÓD HRY</button>
     <button class="mbtn" id="bLeave">OPUSTIŤ HRU</button>
+    <p class="sub lan" id="lanP"></p>
     <p class="sub">Hra pre ostatných beží ďalej – tvoj vojak počas pauzy stojí.</p>
   </div>
 

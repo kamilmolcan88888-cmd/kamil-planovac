@@ -93,6 +93,8 @@ function loadMap(id) {
     const x = pos.getX(i), z = pos.getZ(i), h = M.heightAt(x, z);
     pos.setY(i, h);
     let [r, g, b] = terrainRGB(id, h, x, z);
+    const sfc = M.surfaceAt(x, z);
+    if (sfc.id === 2) { const k = Math.min(0.92, sfc.depth); const mc = id === 'desert' ? [0.5, 0.4, 0.26] : [0.27, 0.19, 0.12]; r += (mc[0] - r) * k; g += (mc[1] - g) * k; b += (mc[2] - b) * k; }
     for (const [zx, zz, zr] of dirt) {
       const d = Math.hypot(x - zx, z - zz);
       if (d < zr) { const k = (1 - d / zr) * (id === 'desert' ? 0.5 : 1); r += (0.45 - r) * k; g += (0.36 - g) * k; b += (0.22 - b) * k; }
@@ -216,7 +218,7 @@ function nameSprite(text, color) {
 }
 
 // ============ Stav ============
-const input = { mx: 0, my: 0, fire: false, fireEdge: false, jump: false, reload: false, sprint: false, up: false, down: false, lookDX: 0, lookDY: 0 };
+const input = { brake: false, mx: 0, my: 0, fire: false, fireEdge: false, jump: false, reload: false, sprint: false, up: false, down: false, lookDX: 0, lookDY: 0 };
 const me = {
   id: 0, team: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0, hp: 100, alive: false,
   weapon: 'm16', primary: 'm16', ammo: {}, cool: 0, reloadT: 0, onGround: true, bob: 0, kick: 0, flashT: 0, nades: 2, zoom: false,
@@ -349,8 +351,9 @@ function updateFx(dt) {
   for (let i = fx.length - 1; i >= 0; i--) {
     const e = fx[i]; e.life -= dt;
     const k = 1 - e.life / e.max;
-    if (e.kind === 'fire') { e.m.scale.setScalar(0.5 + e.r * Math.min(1, k * 2.2)); e.m.material.opacity = Math.max(0, 0.95 * (1 - k)); }
-    else { e.m.scale.setScalar(0.5 + e.r * k * 1.5); e.m.position.y += e.vy * dt; e.m.material.opacity = Math.max(0, 0.65 * (1 - k)); }
+    if (e.kind === 'spray') { e.vy -= 12 * dt; e.m.position.x += e.vx * dt; e.m.position.y += e.vy * dt; e.m.position.z += e.vz * dt; e.m.scale.setScalar(e.r * (1 - k * 0.4)); e.m.material.opacity = 0.85 * (1 - k); }
+    else if (e.kind === 'fire') { e.m.scale.setScalar(0.5 + e.r * Math.min(1, k * 2.2)); e.m.material.opacity = Math.max(0, 0.95 * (1 - k)); }
+    else if (e.kind === 'smoke') { e.m.scale.setScalar(0.5 + e.r * k * 1.5); e.m.position.y += e.vy * dt; e.m.material.opacity = Math.max(0, 0.65 * (1 - k)); }
     if (e.life <= 0) { scene.remove(e.m); e.m.material.dispose(); fx.splice(i, 1); }
   }
 }
@@ -378,7 +381,7 @@ function ensureVeh(e) {
   if (!v) {
     const g = makeVehModel(type, team); scene.add(g);
     g.rotation.order = 'YXZ';
-    v = { id, type, team, g, p: new THREE.Vector3(x, y, z), yaw, pitch, roll, tyaw, tpitch, hp, seats, dead: false, speed: 0, steer: 0, last: new THREE.Vector3(x, y, z), rotor: 0, smokeT: 0, def: VEHICLES[type], vx: 0, vz: 0, vy: 0, sim: false, wrecked: false, dist: 0, flashT: 0 };
+    v = { id, type, team, g, p: new THREE.Vector3(x, y, z), yaw, pitch, roll, tyaw, tpitch, hp, seats, dead: false, speed: 0, steer: 0, last: new THREE.Vector3(x, y, z), rotor: 0, smokeT: 0, def: VEHICLES[type], vx: 0, vz: 0, vy: 0, sim: false, wrecked: false, dist: 0, flashT: 0, w: 0, wsp: 0, wspT: 0, sink: 0, sinkT: 0, steerA: 0, steerT: 0, fwd: 0, pv: 0, rv: 0, air: false, gv: 0, lastG: y, lastDir: 0, rockT: 0, spinPh: 0, trackPh: 0, sprayT: 0 };
     v.tx = x; v.ty = y; v.tz = z; v.tyawT = tyaw; v.yawT = yaw; v.pitchT = pitch; v.rollT = roll; v.tpitchT = tpitch;
     vehs.set(id, v);
   }
@@ -389,10 +392,10 @@ function onVehState(list) {
   let mine = null;
   for (const e of list) {
     const v = ensureVeh(e);
-    const [, , , x, y, z, yaw, pitch, roll, hp, tyaw, tpitch, seats, dead] = e;
+    const [, , , x, y, z, yaw, pitch, roll, hp, tyaw, tpitch, seats, dead, sk, wsp, st] = e;
     v.hp = hp; v.seats = seats; v.dead = !!dead;
     seats.forEach((pid, s) => { if (pid) { seatOf.set(pid, { v: v.id, s }); if (pid === me.id) mine = { v: v.id, s }; } });
-    if (!v.sim) { v.tx = x; v.ty = y; v.tz = z; v.yawT = yaw; v.pitchT = pitch; v.rollT = roll; v.tyawT = tyaw; v.tpitchT = tpitch; }
+    if (!v.sim) { v.tx = x; v.ty = y; v.tz = z; v.yawT = yaw; v.pitchT = pitch; v.rollT = roll; v.tyawT = tyaw; v.tpitchT = tpitch; v.sinkT = sk || 0; v.wspT = wsp || 0; v.steerT = st || 0; }
   }
   const was = me.seat;
   me.seat = mine;
@@ -400,7 +403,7 @@ function onVehState(list) {
   if (!mine && was) onLeaveVehicle(vehs.get(was.v));
   if (mine && was && was.v === mine.v && was.s !== mine.s) { const v = vehs.get(mine.v); if (v) { v.sim = mine.s === 0; if (v.sim) simInit(v); } }
 }
-function simInit(v) { v.speed = 0; v.vx = v.vz = v.vy = 0; v.sim = true; }
+function simInit(v) { v.speed = 0; v.vx = v.vz = v.vy = 0; v.w = 0; v.sink = v.sinkT || 0; v.steerA = 0; v.pv = v.rv = 0; v.air = false; v.lastG = v.p.y; v.sim = true; }
 function onEnterVehicle(v) {
   if (!v) return;
   me.zoom = false; input.fire = false;
@@ -412,53 +415,149 @@ function onLeaveVehicle(v) {
   engineSound(-1, 0);
 }
 
+// povrchy: 0 pevná zem, 1 tráva, 2 blato / mäkká zem, 3 piesok, 4 voda
+const SURF = [
+  { grip: 1.0, roll: 0.6, lat: 6, sink: 0, drag: 0.004 },
+  { grip: 0.85, roll: 1.1, lat: 5, sink: 0, drag: 0.006 },
+  { grip: 0.38, roll: 4.5, lat: 2.2, sink: 1, drag: 0.03 },
+  { grip: 0.7, roll: 2.0, lat: 4, sink: 0.12, drag: 0.01 },
+  { grip: 0.2, roll: 7, lat: 1.5, sink: 1.6, drag: 0.05 },
+];
+const SURF_COL = [0x8a7a55, 0x6f7f45, 0x4a3320, 0xd9c08a, 0x7a9a9a];
+const PHYS = {
+  0: { maxF: 21, maxR: 7, engine: 3.2, stiff: 5.5, load: 0.35, power: 11, resMul: 1, wheelbase: 2.3, track: 0.8, half: 1.4, steer: 0.55, latMul: 1, sinkSens: 1, rad: 1.5 },
+  2: { maxF: 8.5, maxR: 4, engine: 2.0, stiff: 5, load: 0.2, power: 6, resMul: 0.7, wheelbase: 4, track: 1.5, half: 2.6, steer: 0, latMul: 2.5, sinkSens: 0.35, turn: 0.9, rad: 2.4 },
+};
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Pozemné vozidlá: motor → rotácia kolies → trakcia podľa povrchu → rýchlosť, drift, zapadanie do blata, odpruženie.
+function driveGround(v, dt, mx, my, brake) {
+  const P = PHYS[v.type];
+  const sf = M.surfaceAt(v.p.x, v.p.z), sid = sf.id, depth = sf.depth, S = SURF[sid];
+  let fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
+  let vf = v.vx * fx + v.vz * fz, vl = v.vx * rx + v.vz * rz;
+
+  // --- motor a kolesá
+  const thr = my;
+  let target = thr > 0.05 ? thr * P.maxF : thr < -0.05 ? thr * P.maxR : vf * 0.97;
+  if (brake) target = 0;
+  v.w += (target - v.w) * Math.min(1, dt * P.engine * (Math.abs(thr) > 0.05 ? 1 : 3));
+  const slip = v.w - vf;
+  const maxTr = S.grip * 9.5 * (1 - 0.7 * Math.min(1, v.sink)) * (v.air ? 0 : 1);
+  let F = clampN(slip * P.stiff, -maxTr * (brake ? 0.65 : 1.1), maxTr);
+  F = clampN(F, -P.power * 1.3, P.power);
+  vf += F * dt; v.w -= F * dt * P.load;
+
+  // --- odpor (valivý, vzdušný, svah)
+  const res = S.roll * 0.6 * P.resMul * (1 + v.sink * 2.2) + S.drag * P.resMul * vf * Math.abs(vf);
+  const drop = Math.min(Math.abs(vf), res * dt); vf -= Math.sign(vf) * drop;
+  vf -= 9.8 * Math.sin(v.pitch) * dt * 0.85;
+  vl -= 9.8 * Math.sin(v.roll) * dt * 0.6;
+  vl *= Math.exp(-S.lat * P.latMul * (brake ? 0.3 : 1) * (v.air ? 0.05 : 1) * dt);
+
+  // --- zapadanie do blata
+  const slipAbs = Math.abs(slip);
+  if (S.sink > 0 && !v.air) {
+    v.sink += dt * S.sink * depth * P.sinkSens * (0.04 + 0.16 * Math.min(1, slipAbs / 6) + (Math.abs(vf) < 1.2 ? 0.05 : 0)) * (Math.abs(vf) > 0.8 ? 0.6 : 1);
+    if (Math.abs(vf) > 7) v.sink -= dt * 0.12;
+  } else v.sink -= dt * (Math.abs(vf) > 1 ? 0.3 : 0.1);
+  // vyhojdávanie: striedavo dopredu / dozadu
+  const dir = my > 0.3 ? 1 : my < -0.3 ? -1 : 0;
+  v.rockT -= dt;
+  if (dir && v.lastDir && dir !== v.lastDir && Math.abs(vf) < 2.5 && v.rockT <= 0) {
+    if (v.sink > 0.05) { v.sink -= 0.3 * (1 - 0.25 * Math.min(1, v.sink)); v.rockT = 0.3; }
+    vf += dir * 1.6;
+  }
+  if (dir) v.lastDir = dir;
+  v.sink = clampN(v.sink, 0, 1.4);
+
+  // --- riadenie
+  let yr;
+  if (v.type === 0) {
+    const lim = P.steer / (1 + Math.abs(vf) / 10);
+    v.steerA += (mx * lim - v.steerA) * Math.min(1, dt * 8);
+    yr = (vf * Math.tan(v.steerA)) / P.wheelbase;
+    const maxYr = (S.grip * 9.5 * (1 - 0.5 * Math.min(1, v.sink))) / Math.max(4, Math.abs(vf)) * (brake ? 2.2 : 1);
+    yr = clampN(yr, -maxYr, maxYr);
+    v.steer = v.steerA / P.steer;
+  } else {
+    yr = mx * P.turn / (1 + v.sink * 1.2) * (v.air ? 0 : 1);
+    v.steer = mx; v.steerA = mx;
+  }
+  v.yaw -= yr * dt;
+  const lateralG = vf * yr;
+
+  // --- pohyb a kolízie
+  v.vx = fx * vf + rx * vl; v.vz = fz * vf + rz * vl;
+  const nx = v.p.x + v.vx * dt, nz = v.p.z + v.vz * dt;
+  const c = M.collide(nx, nz, P.rad, !v.def.tree);
+  const px = c.x - nx, pz = c.z - nz, pen = Math.hypot(px, pz);
+  if (pen > 0.02) {
+    const nxn = px / pen, nzn = pz / pen, vn = v.vx * nxn + v.vz * nzn;
+    if (vn < 0) { v.vx -= vn * nxn * 1.25; v.vz -= vn * nzn * 1.25; if (-vn > 6) shake = Math.max(shake, Math.min(0.5, -vn * 0.03)); v.w *= 0.7; }
+  }
+  v.p.x = clampN(c.x, -M.HALF + 4, M.HALF - 4); v.p.z = clampN(c.z, -M.HALF + 4, M.HALF - 4);
+  fx = -Math.sin(v.yaw); fz = -Math.cos(v.yaw); rx = Math.cos(v.yaw); rz = -Math.sin(v.yaw);
+  v.speed = v.vx * fx + v.vz * fz;
+
+  // --- odpruženie: výška terénu pod kolesami, náklon, preskoky
+  const L = P.half, Wd = P.track;
+  const hFL = M.heightAt(v.p.x + fx * L - rx * Wd, v.p.z + fz * L - rz * Wd), hFR = M.heightAt(v.p.x + fx * L + rx * Wd, v.p.z + fz * L + rz * Wd);
+  const hBL = M.heightAt(v.p.x - fx * L - rx * Wd, v.p.z - fz * L - rz * Wd), hBR = M.heightAt(v.p.x - fx * L + rx * Wd, v.p.z - fz * L + rz * Wd);
+  const gAvg = Math.max((hFL + hFR + hBL + hBR) / 4, M.WATER_Y - 0.5);
+  let pitchT = Math.atan2((hFL + hFR) / 2 - (hBL + hBR) / 2, 2 * L), rollT = Math.atan2((hFR + hBR) / 2 - (hFL + hBL) / 2, 2 * Wd);
+  pitchT += F * 0.004 * (v.type === 0 ? 1 : 0.4); rollT += lateralG * 0.012 * (v.type === 0 ? 1 : 0.3);
+  v.pv += ((pitchT - v.pitch) * 60 - v.pv * 9) * dt; v.pitch += v.pv * dt;
+  v.rv += ((rollT - v.roll) * 60 - v.rv * 9) * dt; v.roll += v.rv * dt;
+  v.gv = (gAvg - v.lastG) / Math.max(dt, 0.001); v.lastG = gAvg;
+  if (v.air) {
+    v.vy -= 22 * dt; v.p.y += v.vy * dt;
+    if (v.p.y <= gAvg) { const imp = -v.vy; v.air = false; v.p.y = gAvg; v.vy = 0; if (imp > 4) { v.pv -= imp * 0.05; shake = Math.max(shake, Math.min(0.6, imp * 0.04)); v.vx *= 0.93; v.vz *= 0.93; } }
+  } else {
+    if (v.gv < -6 && Math.abs(vf) > 6) { v.air = true; v.vy = Math.max(v.gv * 0.5, -2); }
+    else v.p.y += (gAvg - v.p.y) * Math.min(1, dt * 20);
+  }
+  return { slip, sid, F };
+}
+
 function driveVehicle(v, dt) {
   const type = v.type;
-  let mx = Math.max(-1, Math.min(1, input.mx + (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + pad.lx)), my = Math.max(-1, Math.min(1, input.my + (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - pad.ly));
+  const mx = clampN(input.mx + (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + pad.lx, -1, 1);
+  const my = clampN(input.my + (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - pad.ly, -1, 1);
   const px = v.p.x, pz = v.p.z;
   if (type === 0 || type === 2) {
-    const maxF = type === 0 ? 21 : 8.5, maxR = type === 0 ? 7 : 4, acc = type === 0 ? 14 : 6;
-    const ground = M.heightAt(v.p.x, v.p.z);
-    const inWater = ground < M.WATER_Y - 0.25;
-    if (my > 0.05) v.speed += my * acc * dt; else if (my < -0.05) v.speed += my * (v.speed > 0 ? acc * 1.6 : acc * 0.8) * dt;
-    else v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), 5 * dt);
-    v.speed -= v.speed * (inWater ? 1.6 : 0.12) * dt;
-    const lim = inWater ? 0.4 : 1;
-    v.speed = Math.max(-maxR * lim, Math.min(maxF * lim, v.speed));
-    const turn = type === 0 ? 1.5 * Math.max(-1, Math.min(1, v.speed / 4)) : 1.0 * (Math.abs(v.speed) > 0.3 ? Math.sign(v.speed || 1) : 1);
-    v.yaw -= mx * turn * dt; v.steer = mx;
-    const nx = v.p.x + -Math.sin(v.yaw) * v.speed * dt, nz = v.p.z + -Math.cos(v.yaw) * v.speed * dt;
-    const c = M.collide(nx, nz, v.def.radius, !v.def.tree);
-    if (Math.hypot(c.x - nx, c.z - nz) > 0.03) v.speed *= 0.5;
-    v.p.x = Math.max(-M.HALF + 4, Math.min(M.HALF - 4, c.x)); v.p.z = Math.max(-M.HALF + 4, Math.min(M.HALF - 4, c.z));
-    const gx = -Math.sin(v.yaw), gz = -Math.cos(v.yaw), rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw), L = type === 0 ? 1.4 : 2.6, Wd = type === 0 ? 0.8 : 1.5;
-    const hf = M.heightAt(v.p.x + gx * L, v.p.z + gz * L), hb = M.heightAt(v.p.x - gx * L, v.p.z - gz * L);
-    const hr = M.heightAt(v.p.x + rx * Wd, v.p.z + rz * Wd), hl = M.heightAt(v.p.x - rx * Wd, v.p.z - rz * Wd);
-    v.pitch += (Math.atan2(hf - hb, L * 2) - v.pitch) * Math.min(1, dt * 8); v.roll += (Math.atan2(hr - hl, Wd * 2) - v.roll) * Math.min(1, dt * 8);
-    v.p.y = Math.max(M.heightAt(v.p.x, v.p.z), M.WATER_Y - 0.5);
-    if (type === 2) { v.tyaw = turnTo(v.tyaw, me.yaw, 1.3 * dt); v.tpitch = Math.max(-0.12, Math.min(0.5, me.pitch + 0.1)); }
+    const brake = input.brake || !!keys.Space || pad.btn[0];
+    driveGround(v, dt, mx, my, brake);
+    if (type === 2) { v.tyaw = turnTo(v.tyaw, me.yaw, 1.3 * dt); v.tpitch = clampN(me.pitch + 0.1, -0.12, 0.5); }
   } else {
     const up = (input.up || keys.Space || pad.btn[0] ? 1 : 0) - (input.down || keys.KeyC || pad.btn[4] ? 1 : 0);
     v.yaw = turnTo(v.yaw, me.yaw, 1.7 * dt);
     const fx2 = -Math.sin(v.yaw), fz2 = -Math.cos(v.yaw), rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
     v.vx += (fx2 * my * 28 + rx * mx * 15 - v.vx) * Math.min(1, dt * 1.1); v.vz += (fz2 * my * 28 + rz * mx * 15 - v.vz) * Math.min(1, dt * 1.1);
     v.vy += (up * 9 - v.vy) * Math.min(1, dt * 2.2);
-    v.p.x = Math.max(-M.HALF + 4, Math.min(M.HALF - 4, v.p.x + v.vx * dt)); v.p.z = Math.max(-M.HALF + 4, Math.min(M.HALF - 4, v.p.z + v.vz * dt));
+    v.p.x = clampN(v.p.x + v.vx * dt, -M.HALF + 4, M.HALF - 4); v.p.z = clampN(v.p.z + v.vz * dt, -M.HALF + 4, M.HALF - 4);
     const g = M.heightAt(v.p.x, v.p.z);
     v.p.y = Math.max(g + 0.15, Math.min(140, v.p.y + v.vy * dt));
     if (v.p.y <= g + 0.2) { v.vx *= 0.9; v.vz *= 0.9; }
     v.pitch += (-my * 0.2 - v.pitch) * Math.min(1, dt * 3); v.roll += (-mx * 0.25 - v.roll) * Math.min(1, dt * 3);
-    v.speed = Math.hypot(v.vx, v.vz);
+    v.speed = Math.hypot(v.vx, v.vz); v.w = v.speed; v.sink = 0;
   }
   v.dist = (v.p.x - px) * -Math.sin(v.yaw) + (v.p.z - pz) * -Math.cos(v.yaw);
+  v.fwd = v.dist / Math.max(dt, 0.001);
+  v.wsp = v.w;
 }
 function sendVeh(now, v) {
   if (now - lastVSend < 50) return; lastVSend = now;
   const r = (n) => Math.round(n * 100) / 100;
-  ws.send(JSON.stringify({ t: 'veh', x: r(v.p.x), y: r(v.p.y), z: r(v.p.z), yaw: r(v.yaw), pitch: r(v.pitch), roll: r(v.roll), ty: r(v.tyaw), tp: r(v.tpitch) }));
+  ws.send(JSON.stringify({ t: 'veh', x: r(v.p.x), y: r(v.p.y), z: r(v.p.z), yaw: r(v.yaw), pitch: r(v.pitch), roll: r(v.roll), ty: r(v.tyaw), tp: r(v.tpitch), sk: r(v.sink), ws: r(v.w), st: r(v.steer) }));
 }
 
 const tmpV = new THREE.Vector3();
+function spray(x, y, z, vx, vy, vz, color) {
+  const m = new THREE.Mesh(boomGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false }));
+  m.position.set(x, y, z); scene.add(m);
+  fx.push({ m, life: 0.8, max: 0.8, kind: 'spray', vx, vy, vz, r: 0.18 + Math.random() * 0.22 });
+}
 function updateVehicles(dt) {
   const k = 1 - Math.exp(-dt * 12);
   for (const v of vehs.values()) {
@@ -467,28 +566,50 @@ function updateVehicles(dt) {
       v.yaw = angLerp(v.yaw, v.yawT, k); v.pitch += (v.pitchT - v.pitch) * k; v.roll += (v.rollT - v.roll) * k;
       v.tyaw = angLerp(v.tyaw, v.tyawT, k); v.tpitch += (v.tpitchT - v.tpitch) * k;
       v.dist = (v.p.x - v.last.x) * -Math.sin(v.yaw) + (v.p.z - v.last.z) * -Math.cos(v.yaw);
+      v.fwd = v.dist / Math.max(dt, 0.001);
       v.speed = Math.hypot(v.p.x - v.last.x, v.p.z - v.last.z) / Math.max(dt, 0.001);
-      v.steer += (angDiff(v.yaw, v.yawT) * 3 - v.steer) * 0.2;
+      v.sink += (v.sinkT - v.sink) * k; v.wsp += (v.wspT - v.wsp) * k; v.steer += (v.steerT - v.steer) * k;
     }
     v.last.copy(v.p);
     const g = v.g;
-    g.position.copy(v.p); g.rotation.set(v.pitch, v.yaw, v.roll);
+    const sinkY = v.type === 0 ? v.sink * 0.42 : v.type === 2 ? v.sink * 0.55 : 0;
+    const wob = v.sink > 0.5 && Math.abs(v.wsp) > 3 ? Math.sin(performance.now() / 55) * 0.02 * v.sink : 0;
+    g.position.set(v.p.x, v.p.y - sinkY + wob, v.p.z); g.rotation.set(v.pitch + v.sink * 0.05, v.yaw, v.roll);
     const ud = g.userData;
     if (v.dead) {
       if (!v.wrecked) { Mo.wreck(g); v.wrecked = true; }
       v.smokeT -= dt; if (v.smokeT <= 0) { v.smokeT = 0.18; smokePuff(v.p.x, v.p.y + 1.5, v.p.z, false); if (Math.random() < 0.5) smokePuff(v.p.x, v.p.y + 1.2, v.p.z, true); }
       continue;
     }
-    if (v.type === 1 && v.seats[0] && mode === 'play') { const dd = Math.hypot(v.p.x - camera.position.x, v.p.z - camera.position.z); if (dd < 90 && !(me.seat && me.seat.v === v.id)) caption('Vrtuľník', 'heli' + v.id, [v.p.x, v.p.z], 6000, 2500); }
-    if (v.type === 2 && v.seats[0] && mode === 'play' && Math.abs(v.speed) > 1) { const dd = Math.hypot(v.p.x - camera.position.x, v.p.z - camera.position.z); if (dd < 70 && !(me.seat && me.seat.v === v.id)) caption('Tank', 'tank' + v.id, [v.p.x, v.p.z], 6000, 2500); }
     if (v.type === 0) {
-      for (const w of ud.wheels) w.rotation.x -= v.dist / ud.wheelR;
-      for (const f of ud.front) f.rotation.y = -Math.max(-0.5, Math.min(0.5, v.steer * 0.5));
+      v.spinPh += (v.wsp / ud.wheelR) * dt;
+      for (const w of ud.wheels) w.rotation.x = -v.spinPh;
+      for (const f of ud.front) f.rotation.y = -clampN(v.steer, -1, 1) * 0.5;
     } else if (v.type === 1) {
       const target = v.seats[0] > 0 ? 1 : 0; v.rotor += (target - v.rotor) * Math.min(1, dt * 0.6);
       ud.rotor.rotation.y += v.rotor * 38 * dt; ud.trot.rotation.x += v.rotor * 50 * dt;
       ud.disc.material.opacity = Math.max(0, v.rotor - 0.25) * 0.2;
-    } else if (v.type === 2 && ud.turret) ud.turret.rotation.y = ud.turretBase + (v.tyaw - v.yaw);
+      if (v.seats[0] && mode === 'play') { const dd = Math.hypot(v.p.x - camera.position.x, v.p.z - camera.position.z); if (dd < 90 && !(me.seat && me.seat.v === v.id)) caption('Vrtuľník', 'heli' + v.id, [v.p.x, v.p.z], 6000, 2500); }
+    } else if (v.type === 2) {
+      if (ud.turret) ud.turret.rotation.y = ud.turretBase + (v.tyaw - v.yaw);
+      v.trackPh += v.wsp * dt;
+      if (ud.trackTex) for (const t of ud.trackTex) t.offset.x = (v.trackPh * 0.18) % 1;
+      if (v.seats[0] && mode === 'play' && Math.abs(v.speed) > 1) { const dd = Math.hypot(v.p.x - camera.position.x, v.p.z - camera.position.z); if (dd < 70 && !(me.seat && me.seat.v === v.id)) caption('Tank', 'tank' + v.id, [v.p.x, v.p.z], 6000, 2500); }
+    }
+    // blato / prach od točiacich sa kolies
+    if (v.type !== 1 && !v.air) {
+      const slip = Math.abs(v.wsp - v.fwd);
+      v.sprayT -= dt;
+      if (slip > 2.5 && v.sprayT <= 0) {
+        v.sprayT = 0.035;
+        const sf = M.surfaceAt(v.p.x, v.p.z), col = SURF_COL[sf.id], fxv = -Math.sin(v.yaw), fzv = -Math.cos(v.yaw), rxv = Math.cos(v.yaw), rzv = -Math.sin(v.yaw);
+        const sg = Math.sign(v.wsp) || 1, n = sf.id === 2 ? 3 : 1;
+        for (let i = 0; i < n; i++) {
+          const side = Math.random() < 0.5 ? -1 : 1, bx = v.p.x - fxv * 1.1 * sg + rxv * side * 0.85, bz = v.p.z - fzv * 1.1 * sg + rzv * side * 0.85;
+          spray(bx, v.p.y + 0.2, bz, -fxv * sg * (2 + Math.random() * 4) + rxv * side * Math.random() * 2, 2 + Math.random() * 3, -fzv * sg * (2 + Math.random() * 4) + rzv * side * Math.random() * 2, col);
+        }
+      }
+    }
     if (ud.mgs) for (const [si, mg] of Object.entries(ud.mgs)) {
       const pid = v.seats[Number(si)];
       if (mg.userData.flash) mg.userData.flash.visible = v.flashT > 0 && Number(si) === v.flashSeat;
@@ -697,7 +818,7 @@ document.addEventListener('touchstart', (e) => {
     const btn = t.target.closest?.('[data-btn]')?.dataset.btn;
     if (btn === 'fire') { touches.set(t.identifier, { role: 'fire', x: t.clientX, y: t.clientY }); input.fire = true; input.fireEdge = true; t.target.closest('.tb').classList.add('on'); }
     else if (btn === 'up' || btn === 'down') { touches.set(t.identifier, { role: 'hold', k: btn }); input[btn] = true; }
-    else if (btn === 'jump') input.jump = true;
+    else if (btn === 'jump') { if (me.seat) { touches.set(t.identifier, { role: 'hold', k: 'brake' }); input.brake = true; } else input.jump = true; }
     else if (btn === 'reload') input.reload = true;
     else if (btn === 'score') { scoreOn = !scoreOn; if (scoreOn) renderScore(); else $('score').style.display = 'none'; }
     else if (btn) action(btn);
@@ -757,13 +878,16 @@ function updateButtons() {
   show('bSeat', seated && !!v && v.def.seats.length > 1);
   show('bUp', seated && v?.type === 1 && me.seat.s === 0); show('bDown', seated && v?.type === 1 && me.seat.s === 0);
   show('bZoom', !seated && !!W().zoom);
-  show('bJump', !seated); show('bRel', !seated); show('bGren', !seated); show('bSwap', !seated);
+  const drv = seated && v && me.seat.s === 0 && v.type !== 1;
+  show('bJump', !seated || drv); $('bJump').textContent = seated ? 'BRZDA' : 'SKOK';
+  show('bRel', !seated); show('bGren', !seated); show('bSwap', !seated);
   const p = $('prompt');
   if (!seated && near && !isTouch) { p.style.display = 'block'; p.textContent = `F – nastúpiť (${near.def.name})`; } else p.style.display = 'none';
   const vb = $('vbox');
   if (seated && v) {
     vb.style.display = 'block';
-    vb.innerHTML = `${v.def.name} · ${v.def.seats[me.seat.s].name}<div class="bar"><div style="width:${Math.max(0, (v.hp / v.def.hp) * 100)}%"></div></div>`;
+    const kmh = Math.round(Math.abs(v.speed) * 3.6), stuck = v.type !== 1 && v.sink > 0.45;
+    vb.innerHTML = `${v.def.name} · ${v.def.seats[me.seat.s].name}${v.type !== 1 ? ` · ${kmh} km/h` : ''}<div class="bar"><div style="width:${Math.max(0, (v.hp / v.def.hp) * 100)}%"></div></div>${stuck ? `<div style="color:#ffb86b;margin-top:3px">⚠ ZABORENÝ ${Math.round(Math.min(1, v.sink) * 100)} % – striedavo cúvaj a pridávaj plyn</div>` : ''}`;
   } else vb.style.display = 'none';
 }
 
@@ -807,7 +931,8 @@ function updateSeated(dt, v) {
   if (me.seat.s === 0) driveVehicle(v, dt);
   const sw = seatWorld({ x: v.p.x, y: v.p.y, z: v.p.z, yaw: v.yaw }, seat);
   me.x = sw.x; me.y = sw.y - 0.35; me.z = sw.z; me.vx = me.vz = me.vy = 0;
-  const ratio = v.type === 1 ? Math.min(1, v.speed / 25) : Math.min(1, Math.abs(v.speed) / (v.type === 0 ? 20 : 8));
+  input.jump = false;
+  const ratio = v.type === 1 ? Math.min(1, v.speed / 25) : Math.min(1, Math.abs(v.w) / (v.type === 0 ? 21 : 8.5));
   engineSound(v.type, v.type === 1 ? 0.5 + 0.5 * ratio : ratio);
   me.cool -= dt;
   if (seat.role === 'drive') { input.fire = false; input.fireEdge = false; return; }

@@ -12,6 +12,12 @@ npm start            # http://localhost:3000   (PORT=8080 npm start pre iný por
 Na telefóne otvor `http://<IP-servera>:3000` (rovnaká Wi-Fi). Pre hru cez internet daj server za
 reverse proxy / Cloudflare Tunnel (HTTPS → WebSocket funguje automaticky, klient použije `wss://`).
 
+### Hranie cez domácu WiFi
+1. Na PC/serveri doma: `npm install && npm start` (Windows: dvojklik na `start-wifi.bat`). Server vypíše adresy, napr. `http://192.168.1.20:3000`.
+2. Mobily/PC na rovnakej WiFi otvoria túto adresu v prehliadači → Multiplayer. Jeden vytvorí hru, ostatní zadajú kód. Menu aj pauza zobrazujú adresu pre kamarátov.
+3. Ak nefunguje, povoľ port 3000 vo firewalle (Windows: *Povoliť aplikáciu → Node.js* v privátnej sieti).
+4. Voliteľne HTTPS (niektoré prehliadače vyžadujú zabezpečené spojenie pre ovládač/schránku): `sh scripts/make-cert.sh && npm start` a otvor `https://<IP>:3000` (potvrď upozornenie o certifikáte).
+
 ### Hranie cez GitHub (bez vlastného servera)
 GitHub Pages hosťuje len statické stránky, multiplayer potrebuje bežiaci Node server. Dve možnosti:
 1. **GitHub Codespaces** (najrýchlejšie): *Code → Codespaces → Create codespace on `claude/focused-fermi-3b5hut`*. Server sa spustí sám. V paneli **Ports** klikni pravým na port 3000 → *Port Visibility → Public* a pošli kamarátom adresu portu. Hra beží, kým je codespace zapnutý.
@@ -39,6 +45,12 @@ Počet botov sa volí pri vytváraní hry (0–8 na tím; ľudia ich postupne na
 - **Reálne 3D modely zbraní** (Quaternius, CC0) a tank (CC0) – pozri `CREDITS.md`.
 - **Vozidlá s viacerými sedadlami**: Jeep M151 (4 miesta + guľomet), vrtuľník UH-1 (6 miest, 3 guľomety), tank (kanón + guľomet + 2 jazdci na korbe). Prvý nastúpený je vodič, ďalší sadajú ako posádka (SEDADLO prepína miesto).
 - Vozidlá sa dajú ničiť (guľomety, granáty, kanón), po 30 s sa obnovia na základni; prázdne sa po minúte vrátia.
+
+## Fyzika vozidiel
+- Motor → otáčky kolies → trakcia podľa povrchu (pevná zem, tráva, piesok, blato, voda) → rýchlosť. Kolesá sa točia podľa motora, takže na mieste v blate prešmykujú a lietajú hrudy.
+- Drift (bočný šmyk), ručná brzda (Medzerník / BRZDA), náklon karosérie pri brzdení a zákrutách, odpruženie, preskoky na hrboloch, zosuvy na svahoch.
+- **Blato** (brehy riek, mokrade, ryžoviská – na mape tmavohnedé škvrny): vozidlo sa pri pomalej jazde a prešmykovaní zaborí; zaboriť sa vie aj tank (pomalšie). Von pomôže rozbeh, alebo striedavo cúvať a pridať plyn (hojdanie).
+- Pásy tanku sa pohybujú, na HUD je rýchlosť a stav zaborenia.
 
 ## Ovládanie
 - Mobil: ľavý palec = pohyb (plná výchylka = šprint), pravý = obzeranie, červená PAĽBA (prst môžeš ťahať a mieriť), SKOK, NABIŤ, GRANÁT, ZBRAŇ (puška/pištoľ), ZOOM, NASTÚP/VYSTÚP, SEDADLO, ▲▼ (vrtuľník), SKÓRE.
