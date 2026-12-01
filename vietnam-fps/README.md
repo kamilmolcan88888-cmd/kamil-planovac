@@ -12,6 +12,11 @@ npm start            # http://localhost:3000   (PORT=8080 npm start pre iný por
 Na telefóne otvor `http://<IP-servera>:3000` (rovnaká Wi-Fi). Pre hru cez internet daj server za
 reverse proxy / Cloudflare Tunnel (HTTPS → WebSocket funguje automaticky, klient použije `wss://`).
 
+### Hranie cez GitHub (bez vlastného servera)
+GitHub Pages hosťuje len statické stránky, multiplayer potrebuje bežiaci Node server. Dve možnosti:
+1. **GitHub Codespaces** (najrýchlejšie): *Code → Codespaces → Create codespace on `claude/focused-fermi-3b5hut`*. Server sa spustí sám. V paneli **Ports** klikni pravým na port 3000 → *Port Visibility → Public* a pošli kamarátom adresu portu. Hra beží, kým je codespace zapnutý.
+2. **Render.com** (stále online, zadarmo): *New → Blueprint* a vyber tento repozitár (`render.yaml`). Dostaneš trvalú adresu `https://…onrender.com`; free plán po nečinnosti zaspí a prvé načítanie trvá ~1 min.
+
 ### Docker (domáci server)
 ```bash
 docker build -t vietnam-strike .

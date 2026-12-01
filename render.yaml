@@ -1,0 +1,10 @@
+# Nasadenie na Render.com (Blueprint): New → Blueprint → vyber tento repozitár.
+services:
+  - type: web
+    name: vietnam-strike
+    runtime: node
+    rootDir: vietnam-fps
+    buildCommand: npm install
+    startCommand: node server.mjs
+    healthCheckPath: /healthz
+    plan: free
