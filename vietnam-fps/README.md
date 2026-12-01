@@ -36,7 +36,18 @@ Počet botov sa volí pri vytváraní hry (0–8 na tím; ľudia ich postupne na
 - **Ovládač PS4 / Xbox (Bluetooth alebo USB):** Gamepad API (štandardné mapovanie) – pohyb, mierenie, paľba, vozidlá, menu aj pauza. Spáruj ho v systéme a stlač ľubovoľné tlačidlo. Zoznam tlačidiel je v Nastaveniach → Ovládanie.
 - **Pauza** (☰ / Esc / P / Options): pokračovať, nastavenia, kód hry, opustiť hru. **Exit** – prehliadač nedovolí zavrieť kartu, preto sa zobrazí rozlúčková obrazovka.
 
+## Balistika a ničenie budov
+- Každý náboj je **skutočný projektil**: úsťová rýchlosť, čas letu, pokles dráhy (gravitácia), odpor vzduchu, zameranie na „zero“ vzdialenosť. Zbrane sa líšia nábojom, doletom, poklesom škody, rozptylom (v pohybe a pri dávke sa zhoršuje), škodou na hlavu a **prienikom stenami** (odstrelovač a guľomet prestrelia drevené steny, betón nie).
+- Zásahy do stien nechávajú **diery**. Každá strana budovy má „životy“ – po ~1,5–3 zásobníkoch (podľa materiálu a zbrane) sa **celá stena zrúti na tehly**, ktoré zostanú ležať. Po zrútení 2 stien spadne aj strecha. Bomby, kanón a granáty búrajú steny rýchlejšie. Nové kolo obnoví budovy.
+
+## Vozidlá: redukcia a lietadlá
+- **Redukcia (R, tlačidlo RED, X/□ na ovládači):** nižšia rýchlosť, ale veľký ťah – vozidlo prejde blatom bez zaborenia a pomôže aj von z blata.
+- **Stíhačky** (F-4 pre USA, MiG-21 pre NVA, na dráhe pri základni): plyn W/S (ľavá páčka), myš / pravá páčka = výškovka a krídelká, A/D smerovka, LMB / RT guľomet 20 mm, G / RB / BOMBA = bomba (4 ks). Treba rozbeh ~40 m/s, pod ~30 m/s lietadlo prepadne (stall). Tvrdé pristátie = zrútenie.
+- **Vrtuľník:** rotor sa rozbieha ~4 s, Medzerník/C alebo ▲▼ = stúpanie/klesanie (bez vstupu visí na mieste), W/S a A/D = náklon (pohyb), myš / pravá páčka / Q-E = otáčanie.
+
 ## Mapy
+- **Normandia (vylodenie):** more, pláž s protitankovými ježkami, betónový múr, útesy so zárezmi, bunkre, kamenná dedina, kostol a živé ploty. Tímy: Spojenci proti Nemecku. Bez lietadiel.
+- **Paríž – obliehanie (vymyslená):** Eiffelova veža v strede obrany, Seina s mostami, mesto s poschodovými budovami, ruiny, barikády. Tímy: Obrancovia proti Obliehateľom.
 - **Džungľa:** 3 rieky, kopce, 15 budov (domy, betónové objekty – s dverami a oknami, dá sa ísť dnu), husté stromy a kroviny.
 - **Púšť:** duny, planiny (mesas), oáza s jazerom, vádí, adobe dedina, pevnosť a ruiny, palmy, kaktusy, skaly, uschnuté stromy.
 

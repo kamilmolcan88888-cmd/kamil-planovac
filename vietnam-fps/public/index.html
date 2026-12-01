@@ -45,6 +45,8 @@
   .mapc div { height:56px; } .mapc span { display:block; padding:6px; }
   .mapc.sel { border-color:var(--acc); }
   .mapc[data-map=jungle] div { background:linear-gradient(#a9b8a0 0 30%,#2f5a24 30% 70%,#3b6e8a 70%); }
+  .mapc[data-map=normandy] div { background:linear-gradient(#b9c4cc 0 25%,#4a6a30 25% 50%,#cbb98a 50% 70%,#5d7488 70%); }
+  .mapc[data-map=paris] div { background:linear-gradient(#b8b4ac 0 30%,#7a766c 30% 70%,#59706c 70%); }
   .mapc[data-map=desert] div { background:linear-gradient(#e8d6ac 0 30%,#d2ad6a 30% 70%,#4f8c8a 70%); }
   .row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; text-align:left; font-size:14px; }
   .row label { flex:1; }
@@ -124,6 +126,7 @@
   #bGren { right:max(200px,env(safe-area-inset-right)); bottom:30px; width:62px; height:62px; }
   #bSwap { right:max(200px,env(safe-area-inset-right)); bottom:100px; width:56px; height:56px; font-size:11px; }
   #bEnter { right:max(22px,env(safe-area-inset-right)); bottom:205px; width:72px; height:72px; background:rgba(80,200,80,.25); border-color:#7f7; display:none; }
+  #bRed { right:max(110px,env(safe-area-inset-right)); bottom:275px; width:56px; height:56px; display:none; font-size:12px; }
   #bSeat { right:max(110px,env(safe-area-inset-right)); bottom:205px; width:56px; height:56px; display:none; font-size:11px; }
   #bZoom { right:max(24px,env(safe-area-inset-right)); bottom:290px; width:56px; height:56px; display:none; font-size:12px; }
   #bUp { left:max(24px,env(safe-area-inset-left)); bottom:170px; width:60px; height:60px; display:none; }
@@ -164,6 +167,7 @@
   <div class="tb" id="bSwap" data-btn="swap">ZBRAŇ</div>
   <div class="tb" id="bEnter" data-btn="enter">NASTÚP</div>
   <div class="tb" id="bSeat" data-btn="seat">SEDADLO</div>
+  <div class="tb" id="bRed" data-btn="reduction">RED</div>
   <div class="tb" id="bZoom" data-btn="zoom">ZOOM</div>
   <div class="tb" id="bUp" data-btn="up">▲</div>
   <div class="tb" id="bDown" data-btn="down">▼</div>
@@ -194,6 +198,8 @@
     <div class="maps" id="mapBtns">
       <button class="mapc sel" data-map="jungle"><div></div><span>Džungľa</span></button>
       <button class="mapc" data-map="desert"><div></div><span>Púšť</span></button>
+      <button class="mapc" data-map="normandy"><div></div><span>Normandia</span></button>
+      <button class="mapc" data-map="paris"><div></div><span>Paríž – obliehanie</span></button>
     </div>
     <div class="row"><label>Boti na tím</label><input type="range" id="botsIn" min="0" max="8" value="5"><span class="val" id="botsVal">5</span></div>
     <span class="lbl">Trieda</span>

@@ -1,17 +1,23 @@
 // Zdieľané definície zbraní, tried a vozidiel (server aj klient).
 
 // model = súbor v /assets/guns, len = dĺžka v metroch (zbraň sa preškáluje)
+// Balistika: v = úsťová rýchlosť (m/s), zero = vzdialenosť, na ktorej sa dráha kríži s mieridlom,
+// range = max. dolet, fs..fe = pokles škody (min. násobok minMul), hs = násobok na hlavu, pen = prienik stenami,
+// wall = poškodenie stien na zásah, vm = násobok proti vozidlám, spread = rozptyl (rad), moveSpread = prirážka v pohybe, bloom = narastanie pri dávke
 export const WEAPONS = {
-  m16:     { name: 'M16A1',   model: 'AssaultRifle2_1', len: 1.0,  dmg: 24, rof: 0.095, mag: 30, reload: 2.2, recoil: 0.011, spread: 0.004, pellets: 1, auto: true },
-  ak47:    { name: 'AK-47',   model: 'AssaultRifle_2',  len: 0.9,  dmg: 27, rof: 0.11,  mag: 30, reload: 2.5, recoil: 0.015, spread: 0.006, pellets: 1, auto: true },
-  sniper:  { name: 'Odstrelovač', model: 'SniperRifle_2', len: 1.15, dmg: 85, rof: 1.1, mag: 5,  reload: 3.0, recoil: 0.05,  spread: 0.0005, pellets: 1, auto: false, zoom: 3.2 },
-  shotgun: { name: 'Brokovnica', model: 'Shotgun_3',    len: 1.0,  dmg: 11, rof: 0.85,  mag: 6,  reload: 3.0, recoil: 0.06,  spread: 0.045, pellets: 8, auto: false },
-  smg:     { name: 'Samopal', model: 'SubmachineGun_3', len: 0.5,  dmg: 17, rof: 0.065, mag: 32, reload: 2.0, recoil: 0.008, spread: 0.012, pellets: 1, auto: true },
-  pistol:  { name: 'Pištoľ',  model: 'Pistol_1',        len: 0.22, dmg: 22, rof: 0.22,  mag: 12, reload: 1.4, recoil: 0.02,  spread: 0.006, pellets: 1, auto: false },
-  mg:      { name: 'Guľomet', model: null, len: 0, dmg: 24, rof: 0.085, mag: 9999, reload: 0, recoil: 0.004, spread: 0.01, pellets: 1, auto: true },
-  cannon:  { name: 'Kanón',   model: null, len: 0, dmg: 0,  rof: 2.6,   mag: 9999, reload: 0, recoil: 0.02,  spread: 0,     pellets: 1, auto: false },
+  m16:     { name: 'M16A1 (5,56 mm)',   model: 'AssaultRifle2_1', len: 1.0,  dmg: 24, rof: 0.095, mag: 30, reload: 2.2, recoil: 0.011, spread: 0.0025, moveSpread: 0.009, bloom: 0.35, pellets: 1, auto: true,  v: 940, zero: 100, range: 700,  fs: 60,  fe: 350, minMul: 0.6,  hs: 2.0, pen: 1.0, wall: 4,  vm: 0.5 },
+  ak47:    { name: 'AK-47 (7,62 mm)',   model: 'AssaultRifle_2',  len: 0.9,  dmg: 30, rof: 0.11,  mag: 30, reload: 2.5, recoil: 0.015, spread: 0.004,  moveSpread: 0.011, bloom: 0.5,  pellets: 1, auto: true,  v: 715, zero: 100, range: 600,  fs: 40,  fe: 300, minMul: 0.55, hs: 2.0, pen: 1.5, wall: 6,  vm: 0.55 },
+  sniper:  { name: 'Odstrelovač (.30-06)', model: 'SniperRifle_2', len: 1.15, dmg: 95, rof: 1.1,   mag: 5,  reload: 3.0, recoil: 0.05,  spread: 0.0002, moveSpread: 0.03,  bloom: 0,    pellets: 1, auto: false, v: 850, zero: 250, range: 1200, fs: 400, fe: 900, minMul: 0.85, hs: 3.0, pen: 3.0, wall: 14, vm: 1.1, zoom: 3.2 },
+  shotgun: { name: 'Brokovnica (12 ga)', model: 'Shotgun_3',      len: 1.0,  dmg: 12, rof: 0.85,  mag: 6,  reload: 3.0, recoil: 0.06,  spread: 0.04,   moveSpread: 0.01,  bloom: 0,    pellets: 8, auto: false, v: 380, zero: 25,  range: 160,  fs: 8,   fe: 35,  minMul: 0.08, hs: 1.3, pen: 0.3, wall: 2.5, vm: 0.2 },
+  smg:     { name: 'Samopal (9 mm)',     model: 'SubmachineGun_3', len: 0.5,  dmg: 18, rof: 0.065, mag: 32, reload: 2.0, recoil: 0.008, spread: 0.011,  moveSpread: 0.012, bloom: 0.5,  pellets: 1, auto: true,  v: 400, zero: 40,  range: 300,  fs: 15,  fe: 80,  minMul: 0.35, hs: 1.7, pen: 0.5, wall: 2.5, vm: 0.25 },
+  pistol:  { name: 'Pištoľ (9 mm)',      model: 'Pistol_1',        len: 0.22, dmg: 24, rof: 0.22,  mag: 12, reload: 1.4, recoil: 0.02,  spread: 0.006,  moveSpread: 0.012, bloom: 0.4,  pellets: 1, auto: false, v: 350, zero: 25,  range: 200,  fs: 10,  fe: 50,  minMul: 0.4,  hs: 2.2, pen: 0.4, wall: 2,  vm: 0.2 },
+  mg:      { name: 'Guľomet (7,62 mm)',  model: null, len: 0, dmg: 26, rof: 0.085, mag: 9999, reload: 0, recoil: 0.004, spread: 0.005, moveSpread: 0, bloom: 0.25, pellets: 1, auto: true,  v: 840, zero: 200, range: 900, fs: 100, fe: 500, minMul: 0.6, hs: 1.5, pen: 2.0, wall: 7, vm: 0.9 },
+  cannon:  { name: 'Kanón (90 mm)',      model: null, len: 0, dmg: 0,  rof: 2.6,   mag: 9999, reload: 0, recoil: 0.02,  spread: 0.0008, moveSpread: 0, bloom: 0, pellets: 1, auto: false, v: 300, zero: 250, range: 900, fs: 9999, fe: 9999, minMul: 1, hs: 1, pen: 0, wall: 0, vm: 1 },
+  jetgun:  { name: 'Kanón 20 mm',        model: null, len: 0, dmg: 34, rof: 0.05,  mag: 9999, reload: 0, recoil: 0,     spread: 0.004,  moveSpread: 0, bloom: 0.2,  pellets: 1, auto: true,  v: 1050, zero: 350, range: 1000, fs: 150, fe: 700, minMul: 0.6, hs: 1.3, pen: 2.5, wall: 12, vm: 1.5 },
 };
-export const GRENADE = { count: 2, fuse: 2.6, radius: 6.5, dmg: 130, vdmg: 150, cool: 1.2 };
+export const GRENADE = { count: 2, fuse: 2.6, radius: 6.5, dmg: 130, vdmg: 150, wall: 220, cool: 1.2 };
+export const BOMB = { count: 4, radius: 15, dmg: 230, vdmg: 520, wall: 900 };
+export const CANNON = { radius: 7, dmg: 170, vdmg: 360, wall: 420 };
 
 export const CLASSES = [
   { name: 'Útočník',     desc: 'Puška – univerzálny vojak',      pick: (team) => (team === 0 ? 'm16' : 'ak47') },
@@ -55,15 +61,22 @@ export const VEHICLES = [
       { x: 0.9, y: 1.55, z: 2.0, role: 'pass', name: 'Na korbe' },
     ],
   },
+  {
+    id: 3, name: 'Stíhačka', hp: 380, dmgMul: 0.55, enterR: 6, radius: 2.5, exposed: false, tree: false, air: true,
+    box: [1.4, 0.9, 6.0, 1.0],
+    seats: [{ x: 0, y: 1.0, z: -1.2, role: 'jet', name: 'Pilot' }],
+  },
 ];
 
 // Základné pozície vozidiel (x, z sú pre tím 0; tím 1 je zrkadlovo).
 export const VEHICLE_SPAWNS = [
   { type: 0, team: 0, x: -8, z: 165 }, { type: 0, team: 0, x: 8, z: 165 },
-  { type: 2, team: 0, x: -30, z: 166 }, { type: 1, team: 0, x: 26, z: 168 },
+  { type: 2, team: 0, x: -30, z: 166 }, { type: 1, team: 0, x: 26, z: 168 }, { type: 3, team: 0, x: 0, z: 146 },
   { type: 0, team: 1, x: 8, z: -165 }, { type: 0, team: 1, x: -8, z: -165 },
-  { type: 2, team: 1, x: 30, z: -166 }, { type: 1, team: 1, x: -26, z: -168 },
+  { type: 2, team: 1, x: 30, z: -166 }, { type: 1, team: 1, x: -26, z: -168 }, { type: 3, team: 1, x: 0, z: -146 },
 ];
+// pozemné vozidlá bez lietadiel (2. svetová vojna)
+export const VEHICLE_SPAWNS_GROUND = VEHICLE_SPAWNS.filter((s) => s.type === 0 || s.type === 2);
 
 // Prepočet lokálneho bodu vozidla na svet (len yaw; stačí na sedadlá).
 export function seatWorld(v, s) {

@@ -240,3 +240,36 @@ export function wreck(g) {
     if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.color.setHex(0x151515); if (o.material.opacity < 1) o.visible = false; if (o.material.map) o.material.map = null; }
   });
 }
+
+// ---------- STÍHAČKA (F-4 pre USA, MiG-21 pre NVA) ----------
+export function buildJet(team) {
+  const g = new THREE.Group();
+  const top = lam(team === 0 ? 0x6a7459 : 0x9ca3a6), belly = lam(team === 0 ? 0xbfc4c6 : 0xc9cdd0), dark = lam(0x25282a);
+  const glass = new THREE.MeshLambertMaterial({ color: 0x9fc4d8, transparent: true, opacity: 0.4 });
+  const fus = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.62, 9, 14), top); fus.rotation.x = Math.PI / 2; fus.position.z = 0.3; g.add(fus);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.8, 3.6, 14), team === 0 ? top : belly); nose.rotation.x = -Math.PI / 2; nose.position.z = -6.0; g.add(nose);
+  const under = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.55, 8.6, 12), belly); under.rotation.x = Math.PI / 2; under.scale.set(1, 1, 0.55); under.position.set(0, -0.35, 0.4); g.add(under);
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), glass); canopy.scale.set(0.9, 0.8, 2.6); canopy.position.set(0, 0.72, -2.2); g.add(canopy);
+  g.add(box(1.8, 0.9, 2.8, top, 0, -0.1, -0.8));                                    // vstupy vzduchu
+  for (const sx of [-1, 1]) {
+    g.add(box(0.8, 0.8, 2.6, dark, sx * 1.05, -0.05, -1.7));
+    const wing = box(team === 0 ? 5.0 : 4.2, 0.14, team === 0 ? 3.4 : 5.2, top, sx * (team === 0 ? 3.1 : 2.6), -0.15, team === 0 ? 1.4 : 1.6);
+    wing.rotation.y = sx * (team === 0 ? 0.62 : 0.78); g.add(wing);
+    const stab = box(2.4, 0.1, 1.5, top, sx * 1.9, 0.0, 4.4); stab.rotation.y = sx * 0.5; stab.rotation.z = -sx * 0.1; g.add(stab);
+  }
+  const fin = box(0.14, 2.4, 2.2, top, 0, 1.7, 4.0); fin.rotation.x = -0.35; g.add(fin);
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 1.0, 12), dark); nozzle.rotation.x = Math.PI / 2; nozzle.position.z = 4.9; g.add(nozzle);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3.2, 10), new THREE.MeshBasicMaterial({ color: 0xff9a30, transparent: true, opacity: 0.85 }));
+  flame.rotation.x = -Math.PI / 2; flame.position.z = 6.6; g.add(flame);
+  const bombs = [];
+  for (const sx of [-1, 1]) for (const dz of [0, 1.5]) { const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.6, 8), lam(0x4a4a3c)); bm.rotation.x = Math.PI / 2; bm.position.set(sx * (1.9 + dz * 0.4), -0.55, 0.9 + dz); g.add(bm); bombs.push(bm); }
+  const gear = new THREE.Group();
+  for (const [x, z] of [[0, -3], [-1.2, 1.3], [1.2, 1.3]]) { gear.add(cyl(0.05, 0.05, 0.9, 0x333333, x, -0.95, z, 6)); const w = cyl(0.28, 0.28, 0.2, dark, x, -1.4, z, 10); w.rotation.z = Math.PI / 2; gear.add(w); }
+  g.add(gear);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); x.fillStyle = team === 0 ? '#e8e8e0' : '#cc2222'; x.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 11 : 26; x.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } x.fill();
+  const tex = new THREE.CanvasTexture(cv);
+  for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); st.rotation.x = -Math.PI / 2; st.position.set(sx * 3.2, -0.07, 1.4); g.add(st); }
+  g.userData = { flame, gear, bombs, mgs: {} };
+  return g;
+}

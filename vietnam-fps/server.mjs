@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { MAPS } from './shared/map.js';
-import { WEAPONS, GRENADE, CLASSES, VEHICLES, seatWorld } from './shared/defs.js';
+import { MAPS, createMapById } from './shared/map.js';
+import { WEAPONS, GRENADE, BOMB, CANNON, CLASSES, VEHICLES, seatWorld } from './shared/defs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -60,7 +60,7 @@ const handler = (req, res) => {
 const server = useTls ? https.createServer({ key: fs.readFileSync(TLS_KEY), cert: fs.readFileSync(TLS_CERT) }, handler) : http.createServer(handler);
 
 function createRoom(code, mapId, botsPerTeam) {
-  const M = MAPS[mapId];
+  const M = createMapById(mapId);
 // ---------- stav hry ----------
 const players = new Map();
 let nextId = 1;
@@ -130,7 +130,7 @@ let nextVid = 1;
 function makeVehicle(sp) {
   const def = VEHICLES[sp.type];
   const v = { id: nextVid++, type: sp.type, team: sp.team, x: sp.x, z: sp.z, y: M.heightAt(sp.x, sp.z), yaw: sp.team ? Math.PI : 0, pitch: 0, roll: 0,
-    hp: def.hp, tyaw: sp.team ? Math.PI : 0, tpitch: 0, seats: def.seats.map(() => 0), dead: false, respawnAt: 0, idleT: 0, home: sp, lastAttacker: 0, sink: 0, wsp: 0, steer: 0 };
+    hp: def.hp, tyaw: sp.team ? Math.PI : 0, tpitch: 0, seats: def.seats.map(() => 0), dead: false, respawnAt: 0, idleT: 0, home: sp, lastAttacker: 0, sink: 0, wsp: 0, steer: 0, bombs: BOMB.count, vx: 0, vy: 0, vz: 0, lastUp: 0 };
   vehicles.push(v);
   return v;
 }
@@ -243,7 +243,21 @@ function damagePlayer(victim, amount, shooter, head, weapon) {
   roster();
 }
 
-function splash(x, y, z, r, dmg, vdmg, shooter, skipVeh) {
+// poškodenie stien (zničiteľné steny, diery po strelách)
+const imps = [], holes = [];
+function wallDamage(i, dmg) {
+  const r = M.damageWall(i, dmg);
+  if (r) broadcast({ t: 'wall', w: i, roof: r.roof ?? -1 });
+}
+function splashWalls(x, y, z, r, dmg) {
+  for (const w of M.WALLS) {
+    if (w.dead) continue;
+    let d = 1e9;
+    for (const b of w.boxes) { const dx = Math.max(Math.abs(x - b.x) - b.hx, 0), dz = Math.max(Math.abs(z - b.z) - b.hz, 0), dy = Math.max(b.y0 - y, y - (b.y0 + b.h), 0); d = Math.min(d, Math.hypot(dx, dy, dz)); }
+    if (d < r) wallDamage(w.id, dmg * (1 - d / r));
+  }
+}
+function splash(x, y, z, r, dmg, vdmg, shooter, skipVeh, wallDmg = 0) {
   for (const p of players.values()) {
     if (!p.alive) continue;
     if (p.team === shooter.team && p !== shooter) continue;
@@ -257,51 +271,105 @@ function splash(x, y, z, r, dmg, vdmg, shooter, skipVeh) {
     const d = Math.hypot(v.x - x, v.y + 1 - y, v.z - z);
     if (d < r + 2.5) damageVehicle(v, vdmg * (1 - d / (r + 2.5)), shooter);
   }
+  if (wallDmg) splashWalls(x, y, z, r + 2, wallDmg);
 }
 
+// ---------- strely (balistika: gravitácia, odpor vzduchu, čas letu, prienik stenami) ----------
+const bullets = [];
+let nextBid = 1;
+const falloff = (W, d) => (d <= W.fs ? 1 : 1 - (1 - W.minMul) * Math.min(1, (d - W.fs) / Math.max(1, W.fe - W.fs)));
 function fire(shooter, dx, dy, dz, wid, opt = {}) {
   const W = WEAPONS[wid]; if (!W) return;
   const len = Math.hypot(dx, dy, dz) || 1; dx /= len; dy /= len; dz /= len;
-  const ox = opt.o ? opt.o[0] : shooter.x, oy = opt.o ? opt.o[1] : shooter.y + M.EYE, oz = opt.o ? opt.o[2] : shooter.z;
-  const ownVeh = vehOf(shooter);
-  const scale = opt.scale ?? 1;
+  const o = opt.o || [shooter.x + dx * 0.4, shooter.y + M.EYE + dy * 0.4, shooter.z + dz * 0.4];
+  // rozptyl: základný + pohyb + dávka (bloom) + zoom
+  const moving = !opt.noMove && (shooter.spd || 0) > 1 ? W.moveSpread : 0;
+  let sp = (W.spread * (1 + (shooter.bloom || 0)) + moving) * (opt.zoom ? 0.35 : 1) * (opt.sprd || 1);
+  shooter.bloom = Math.min(3, (shooter.bloom || 0) + W.bloom);
+  // zameranie: dráha sa kríži s mieridlom vo vzdialenosti W.zero
+  const th = (9.81 * W.zero) / (2 * W.v * W.v);
+  let ux = -dy * dx, uy = 1 - dy * dy, uz = -dy * dz; const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+  const bx = dx + ux * th, by = dy + uy * th, bz = dz + uz * th;
+  // kolmé osi pre rozptyl
+  let rxv = bz, rzv = -bx; const rl = Math.hypot(rxv, rzv) || 1; rxv /= rl; rzv /= rl;
+  const vx0 = opt.inherit?.[0] || 0, vy0 = opt.inherit?.[1] || 0, vz0 = opt.inherit?.[2] || 0;
   let first = null;
   for (let pel = 0; pel < W.pellets; pel++) {
-    let ex = dx, ey = dy, ez = dz;
-    if (W.pellets > 1) { ex += (Math.random() - 0.5) * W.spread * 2; ey += (Math.random() - 0.5) * W.spread * 2; ez += (Math.random() - 0.5) * W.spread * 2; const l = Math.hypot(ex, ey, ez); ex /= l; ey /= l; ez /= l; }
-    let best = null, bestT = opt.range || 150, head = false, bestV = null;
-    for (const v of players.values()) {
-      if (v === shooter || !v.alive || v.team === shooter.team || isProtected(v)) continue;
-      for (const [h, r, isHead] of [[1.62, 0.26, true], [1.1, 0.5, false], [0.45, 0.45, false]]) {
-        const t = raySphere(ox, oy, oz, ex, ey, ez, v.x, v.y + h, v.z, r);
-        if (t >= 0 && t < bestT) { bestT = t; best = v; head = isHead; bestV = null; }
-      }
-    }
-    for (const v of vehicles) {
-      if (v === ownVeh || v.dead || (v.team === shooter.team && v.seats.some((s) => s))) continue;
-      const t = rayVehicle(v, ox, oy, oz, ex, ey, ez);
-      if (t >= 0 && t < bestT) { bestT = t; best = null; bestV = v; }
-    }
-    const wallT = M.rayBlocked(ox, oy, oz, ex, ey, ez, bestT);
-    const endT = Math.min(wallT, bestT);
-    const hitSomething = wallT >= bestT && (best || bestV);
-    if (pel === 0) first = [ox + ex * endT, oy + ey * endT, oz + ez * endT];
-    if (wid === 'cannon') {
-      const px = ox + ex * endT, py = oy + ey * endT, pz = oz + ez * endT;
-      broadcast({ t: 'boom', x: r2(px), y: r2(py), z: r2(pz), r: 7, big: 0 });
-      splash(px, py, pz, 7, 170, 360, shooter, null);
-      continue;
-    }
-    if (!hitSomething) continue;
-    let amount = W.dmg * scale;
-    if (W.pellets > 1) amount *= Math.max(0.25, 1 - Math.max(0, endT - 12) / 35);
-    if (best) damagePlayer(best, amount * (head ? 1.8 : 1), shooter, head, W.name);
-    else if (bestV) damageVehicle(bestV, amount * VEHICLES[bestV.type].dmgMul, shooter);
+    const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * sp;
+    // up vektor kolmý na (b, right)
+    const rx2 = rxv, rz2 = rzv, ux2 = by * rz2, uy2 = bz * rx2 - bx * rz2, uz2 = -by * rx2;
+    let vx = bx + (rx2 * Math.cos(a) + ux2 * Math.sin(a)) * rr, vy = by + (uy2 * Math.sin(a)) * rr, vz = bz + (rz2 * Math.cos(a) + uz2 * Math.sin(a)) * rr;
+    const l = Math.hypot(vx, vy, vz); vx = (vx / l) * W.v + vx0; vy = (vy / l) * W.v + vy0; vz = (vz / l) * W.v + vz0;
+    const b = { id: nextBid++, owner: shooter, wid, x: o[0], y: o[1], z: o[2], vx, vy, vz, dist: 0, pen: W.pen, dmgMul: opt.scale ?? 1, ownVeh: vehOf(shooter) };
+    bullets.push(b);
+    if (!first) first = b;
   }
-  if (first) broadcast({ t: 'shot', id: shooter.id, w: wid, o: [r2(ox), r2(oy), r2(oz)], e: first.map(r2) });
+  broadcast({ t: 'shot', id: shooter.id, w: wid, b: first.id, o: [r2(o[0]), r2(o[1]), r2(o[2])], v: [Math.round(first.vx), Math.round(first.vy), Math.round(first.vz)] });
+}
+function impact(kind, x, y, z, nx, ny, nz, wall, bid) { imps.push([kind, r2(x), r2(y), r2(z), r2(nx), r2(ny), r2(nz), wall, bid]); }
+function explodeShell(b, x, y, z) {
+  broadcast({ t: 'boom', x: r2(x), y: r2(y), z: r2(z), r: CANNON.radius, big: 0 });
+  splash(x, y, z, CANNON.radius, CANNON.dmg, CANNON.vdmg, b.owner, null, CANNON.wall);
+}
+const SPH = [[1.62, 0.26, 'h'], [1.1, 0.5, 'b'], [0.45, 0.45, 'l']];
+function stepBullets(dt) {
+  const targets = [...players.values()].filter((p) => p.alive);
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i], W = WEAPONS[b.wid];
+    const sp = Math.hypot(b.vx, b.vy, b.vz);
+    const nsub = Math.max(1, Math.ceil((sp * dt) / 2.5)), h = dt / nsub;
+    let done = false;
+    for (let s = 0; s < nsub && !done; s++) {
+      const x0 = b.x, y0 = b.y, z0 = b.z;
+      b.vy -= 9.81 * h;
+      const k = Math.exp(-0.00074 * sp * h); b.vx *= k; b.vy *= k; b.vz *= k;
+      const x1 = x0 + b.vx * h, y1 = y0 + b.vy * h, z1 = z0 + b.vz * h;
+      const sdx = x1 - x0, sdy = y1 - y0, sdz = z1 - z0, L = Math.hypot(sdx, sdy, sdz); if (L < 1e-6) continue;
+      const dx = sdx / L, dy = sdy / L, dz = sdz / L;
+      let tBest = L, who = null, part = '', vh = null;
+      for (const p of targets) {
+        if (p.team === b.owner.team || p === b.owner || isProtected(p)) continue;
+        for (const [hh, rr, id] of SPH) { const t = raySphere(x0, y0, z0, dx, dy, dz, p.x, p.y + hh, p.z, rr); if (t >= 0 && t < tBest) { tBest = t; who = p; part = id; vh = null; } }
+      }
+      for (const v of vehicles) {
+        if (v === b.ownVeh || v.dead || v.team === b.owner.team) continue;
+        const t = rayVehicle(v, x0, y0, z0, dx, dy, dz); if (t >= 0 && t < tBest) { tBest = t; vh = v; who = null; }
+      }
+      const wh = M.segHit(x0, y0, z0, x1, y1, z1);
+      const wT = wh ? wh.t * L : Infinity;
+      if (wh && wT < tBest) { // svet
+        const px = x0 + dx * wT, py = y0 + dy * wT, pz = z0 + dz * wT;
+        if (b.wid === 'cannon') { explodeShell(b, px, py + 0.2, pz); done = true; break; }
+        if (wh.kind === 'box') {
+          const o = wh.obj;
+          if (o.wall >= 0) {
+            const wl = M.WALLS[o.wall];
+            if (wl && !wl.dead) { impact(1, px, py, pz, wh.nx, wh.ny, wh.nz, o.wall, b.id); holes.push([o.wall, r2(px), r2(py), r2(pz), wh.nx, wh.ny, wh.nz]); if (holes.length > 500) holes.shift(); wallDamage(o.wall, W.wall * b.dmgMul); }
+          } else impact(1, px, py, pz, wh.nx, wh.ny, wh.nz, -1, b.id);
+          if (b.pen >= o.mat) { b.pen -= o.mat; b.dmgMul *= 0.55; b.x = px + dx * 0.15; b.y = py + dy * 0.15; b.z = pz + dz * 0.15; continue; }
+        } else if (wh.kind === 'tree') impact(2, px, py, pz, wh.nx, wh.ny, wh.nz, -1, b.id);
+        else impact(py < M.WATER_Y + 0.2 ? 5 : 0, px, py, pz, 0, 1, 0, -1, b.id);
+        done = true; break;
+      }
+      if (who || vh) {
+        const px = x0 + dx * tBest, py = y0 + dy * tBest, pz = z0 + dz * tBest;
+        if (b.wid === 'cannon') { explodeShell(b, px, py, pz); done = true; break; }
+        const fo = falloff(W, b.dist + tBest);
+        if (who) {
+          const head = part === 'h';
+          damagePlayer(who, W.dmg * b.dmgMul * fo * (head ? W.hs : part === 'l' ? 0.85 : 1), b.owner, head, W.name);
+          impact(3, px, py, pz, -dx, 0, -dz, -1, b.id);
+        } else { damageVehicle(vh, W.dmg * b.dmgMul * fo * (W.vm || 0.5) * VEHICLES[vh.type].dmgMul * 2, b.owner); impact(4, px, py, pz, -dx, 0, -dz, -1, b.id); }
+        done = true; break;
+      }
+      b.x = x1; b.y = y1; b.z = z1; b.dist += L;
+      if (b.dist > W.range || Math.abs(b.x) > M.HALF + 60 || Math.abs(b.z) > M.HALF + 60 || b.y < -60) { impact(9, b.x, b.y, b.z, 0, 0, 0, -1, b.id); done = true; }
+    }
+    if (done) bullets.splice(i, 1);
+  }
 }
 
-// ---------- granáty ----------
+// ---------- granáty a bomby ----------
 const nades = [];
 let nextNade = 1;
 function throwNade(p, d) {
@@ -310,22 +378,37 @@ function throwNade(p, d) {
   const l = Math.hypot(...d) || 1;
   p.nades--; p.lastNade = now;
   const n = { id: nextNade++, owner: p, x: p.x + (d[0] / l) * 0.6, y: p.y + M.EYE + (d[1] / l) * 0.6, z: p.z + (d[2] / l) * 0.6,
-    vx: (d[0] / l) * 17, vy: (d[1] / l) * 17 + 3.5, vz: (d[2] / l) * 17, t: 0 };
+    vx: (d[0] / l) * 17, vy: (d[1] / l) * 17 + 3.5, vz: (d[2] / l) * 17, t: 0, bomb: false };
   nades.push(n);
   broadcast({ t: 'nade', id: n.id, x: r2(n.x), y: r2(n.y), z: r2(n.z), vx: r2(n.vx), vy: r2(n.vy), vz: r2(n.vz) });
   send(p, { t: 'nades', n: p.nades });
 }
+function dropBomb(p, v) {
+  if (!p.alive || !v || v.bombs <= 0 || Date.now() - (v.lastBomb || 0) < 450) return;
+  v.bombs--; v.lastBomb = Date.now();
+  const n = { id: nextNade++, owner: p, x: v.x, y: v.y - 1.0, z: v.z, vx: v.vx || 0, vy: Math.min(0, v.vy || 0), vz: v.vz || 0, t: 0, bomb: true };
+  nades.push(n);
+  broadcast({ t: 'nade', id: n.id, x: r2(n.x), y: r2(n.y), z: r2(n.z), vx: r2(n.vx), vy: r2(n.vy), vz: r2(n.vz), bomb: 1 });
+  send(p, { t: 'bombs', n: v.bombs });
+}
 function stepNades(dt) {
   for (let i = nades.length - 1; i >= 0; i--) {
     const n = nades[i];
-    n.t += dt; n.vy -= 18 * dt;
+    n.t += dt; n.vy -= (n.bomb ? 14 : 18) * dt;
     n.x += n.vx * dt; n.y += n.vy * dt; n.z += n.vz * dt;
     const g = M.heightAt(n.x, n.z);
-    if (n.y < g + 0.1) { n.y = g + 0.1; n.vy = -n.vy * 0.35; n.vx *= 0.6; n.vz *= 0.6; if (Math.abs(n.vy) < 1) n.vy = 0; }
-    if (n.t >= GRENADE.fuse) {
+    let boom = false;
+    if (n.y < g + 0.1) {
+      if (n.bomb) boom = true;
+      else { n.y = g + 0.1; n.vy = -n.vy * 0.35; n.vx *= 0.6; n.vz *= 0.6; if (Math.abs(n.vy) < 1) n.vy = 0; }
+    }
+    if (n.bomb && !boom) { const wh = M.segHit(n.x - n.vx * dt, n.y - n.vy * dt, n.z - n.vz * dt, n.x, n.y, n.z); if (wh) boom = true; }
+    if (!n.bomb && n.t >= GRENADE.fuse) boom = true;
+    if (boom) {
       nades.splice(i, 1);
-      broadcast({ t: 'boom', x: r2(n.x), y: r2(n.y), z: r2(n.z), r: GRENADE.radius, big: 0, g: n.id });
-      splash(n.x, n.y, n.z, GRENADE.radius, GRENADE.dmg, GRENADE.vdmg, n.owner, null);
+      const R = n.bomb ? BOMB : GRENADE;
+      broadcast({ t: 'boom', x: r2(n.x), y: r2(n.y), z: r2(n.z), r: R.radius, big: n.bomb ? 1 : 0, g: n.id });
+      splash(n.x, n.y, n.z, R.radius, R.dmg, R.vdmg, n.owner, null, R.wall);
     }
   }
 }
@@ -400,7 +483,7 @@ const turnTo = (a, b, maxStep) => { const d = angDiff(a, b); return a + Math.max
 function resetVehicle(v) {
   const def = VEHICLES[v.type];
   v.x = v.home.x; v.z = v.home.z; v.y = M.heightAt(v.x, v.z); v.yaw = v.tyaw = v.home.team ? Math.PI : 0; v.pitch = v.roll = v.tpitch = 0;
-  v.hp = def.hp; v.dead = false; v.team = v.home.team; v.idleT = 0; v.sink = v.wsp = v.steer = 0;
+  v.hp = def.hp; v.dead = false; v.team = v.home.team; v.idleT = 0; v.sink = v.wsp = v.steer = 0; v.bombs = BOMB.count; v.fallV = 0;
   broadcast({ t: 'vreset', id: v.id });
 }
 
@@ -440,6 +523,7 @@ function checkEnd(now) {
   }
 }
 function newRound() {
+  M.resetWalls(); holes.length = 0; bullets.length = 0; nades.length = 0; broadcast({ t: 'wallreset' });
   game.tickets = [START_TICKETS, START_TICKETS];
   game.pts.forEach((s) => { s.owner = -1; s.prog = 0; });
   game.over = false; game.bleedT = 0;
@@ -461,10 +545,17 @@ function tick() {
     if (p.bot && !game.over) botThink(p, dt, now);
     if (p.alive && p.hp < 100 && now - p.lastDmg > 6000) p.hp = Math.min(100, p.hp + 12 * dt); // regenerácia
   }
-  stepNades(dt);
+  stepNades(dt); stepBullets(dt);
+  if (imps.length) broadcast({ t: 'imps', l: imps.splice(0) });
+  for (const p of players.values()) if (p.bloom > 0) p.bloom = Math.max(0, p.bloom - 2.2 * dt);
   for (const v of vehicles) {
     if (v.dead) { if (now >= v.respawnAt) resetVehicle(v); continue; }
     const occ = v.seats.some((x) => x);
+    if ((v.type === 1 || v.type === 3) && !v.seats[0]) { // lietadlo bez pilota padá
+      const gnd = M.heightAt(v.x, v.z);
+      if (v.y > gnd + 0.6) { v.fallV = (v.fallV || 0) + 18 * dt; v.y -= v.fallV * dt; v.pitch += (0.5 - v.pitch) * dt; if (v.y <= gnd + 0.3) { const hard = v.fallV > 14; v.y = gnd + 0.2; v.fallV = 0; if (hard) { destroyVehicle(v, v.lastAttacker ? players.get(v.lastAttacker) : null); continue; } } }
+      else v.fallV = 0;
+    }
     if (occ) v.idleT = 0; else { v.idleT += dt; if (v.idleT > 60 && Math.hypot(v.x - v.home.x, v.z - v.home.z) > 6) resetVehicle(v); }
     v.seats.forEach((pid) => { const p = players.get(pid); if (p && p.seat) placeSeated(p, v); });
   }
@@ -493,6 +584,8 @@ function onJoin(ws, rawName, rawCls) {
   send(me, { t: 'welcome', id: me.id, team: me.team, code, map: mapId });
   spawn(me);
   roster();
+  const deadWalls = M.WALLS.filter((w) => w.dead).map((w) => w.id), roofs = M.BUILDINGS.filter((b) => b.roofDead).map((b) => b.index);
+  if (deadWalls.length || holes.length) send(me, { t: 'wallstate', dead: deadWalls, roofs, holes: holes.filter((h) => !M.WALLS[h[0]].dead) });
   return me;
 }
 function onMessage(me, m) {
@@ -510,7 +603,9 @@ function onMessage(me, m) {
       const maxD = 14 * dt + 1.5;
       const d = Math.hypot(x - me.x, z - me.z);
       if (d > maxD) { x = me.x + ((x - me.x) / d) * maxD; z = me.z + ((z - me.z) / d) * maxD; send(me, { t: 'fix', x: r2(x), z: r2(z) }); }
+      const ox = me.x, oz = me.z;
       me.x = clampW(x); me.z = clampW(z);
+      me.spd = (me.spd || 0) * 0.5 + 0.5 * Math.hypot(me.x - ox, me.z - oz) / dt;
       const g = M.heightAt(me.x, me.z);
       me.y = Math.max(g, Math.min(g + 200, y));
     } else if (m.t === 'veh') {
@@ -519,39 +614,54 @@ function onMessage(me, m) {
       const f = [m.x, m.y, m.z, m.yaw, m.pitch, m.roll, m.ty, m.tp].map(Number);
       if (!f.every(Number.isFinite)) return;
       const dt = Math.max(0.03, (now - (v.lastUp || now - 50)) / 1000); v.lastUp = now;
-      const maxD = 45 * dt + 2, d = Math.hypot(f[0] - v.x, f[2] - v.z);
+      const air = v.type === 1 || v.type === 3;
+      const maxD = (air ? 170 : 45) * dt + 3, d = Math.hypot(f[0] - v.x, f[2] - v.z);
       let [x, y, z] = f;
       if (d > maxD) { x = v.x + ((x - v.x) / d) * maxD; z = v.z + ((z - v.z) / d) * maxD; }
+      const ox = v.x, oy = v.y, oz = v.z;
       v.x = clampW(x); v.z = clampW(z);
       const g = M.heightAt(v.x, v.z);
-      v.y = Math.max(g - 1, Math.min(g + 160, y));
+      v.y = Math.max(g - 1, Math.min(g + (air ? 420 : 160), y));
+      v.vx = v.vx * 0.5 + 0.5 * (v.x - ox) / dt; v.vy = v.vy * 0.5 + 0.5 * (v.y - oy) / dt; v.vz = v.vz * 0.5 + 0.5 * (v.z - oz) / dt;
       v.yaw = f[3]; v.pitch = f[4]; v.roll = f[5]; v.tyaw = f[6]; v.tpitch = Math.max(-0.4, Math.min(0.8, f[7]));
       const cl = (n, a, b) => Math.max(a, Math.min(b, Number.isFinite(+n) ? +n : 0));
-      v.sink = cl(m.sk, 0, 1.5); v.wsp = cl(m.ws, -60, 60); v.steer = cl(m.st, -1, 1);
+      v.sink = cl(m.sk, 0, 1.5); v.wsp = cl(m.ws, -150, 150); v.steer = cl(m.st, -1, 1);
     } else if (m.t === 'enter') enterVehicle(me);
     else if (m.t === 'exit') { if (me.seat) leaveSeat(me); }
     else if (m.t === 'seat') { if (me.seat) cycleSeat(me); }
     else if (m.t === 'nade') {
       if (!Array.isArray(m.d) || m.d.length !== 3 || !m.d.every(Number.isFinite)) return;
       throwNade(me, m.d);
+    } else if (m.t === 'bomb') {
+      const v = vehOf(me);
+      if (v && v.type === 3 && v.seats[0] === me.id) dropBomb(me, v);
+    } else if (m.t === 'crash') {
+      const v = vehOf(me);
+      if (v && (v.type === 1 || v.type === 3) && v.seats[0] === me.id && !v.dead) destroyVehicle(v, me);
     } else if (m.t === 'shoot') {
       const d = m.d;
       if (!Array.isArray(d) || d.length !== 3 || !d.every(Number.isFinite)) return;
       const v = vehOf(me);
-      let wid = m.w, opt = {};
+      let wid = m.w, opt = { zoom: !!m.z };
       if (v) {
         const role = VEHICLES[v.type].seats[me.seat.s].role;
+        opt.noMove = true;
         if (role === 'drive') return;
         if (role === 'mg') wid = 'mg';
-        else if (role === 'cannon') {
+        else if (role === 'jet') {
+          wid = 'jetgun';
+          const cp = Math.cos(v.pitch), fx = -Math.sin(v.yaw) * cp, fz = -Math.cos(v.yaw) * cp, fy = Math.sin(v.pitch);
+          opt.o = [v.x + fx * 7, v.y + 1.0 + fy * 7, v.z + fz * 7]; opt.inherit = [v.vx, v.vy, v.vz];
+          d[0] = fx; d[1] = fy; d[2] = fz;
+        } else if (role === 'cannon') {
           wid = 'cannon';
           const cp = Math.cos(v.tpitch);
           const fx = -Math.sin(v.tyaw) * cp, fz = -Math.cos(v.tyaw) * cp, fy = Math.sin(v.tpitch);
-          opt = { o: [v.x + fx * 3.8, v.y + 2.2 + fy * 3.8, v.z + fz * 3.8], range: 260 };
+          opt.o = [v.x + fx * 3.8, v.y + 2.2 + fy * 3.8, v.z + fz * 3.8];
           d[0] = fx; d[1] = fy; d[2] = fz;
         }
       }
-      if (wid !== me.primary && wid !== 'pistol' && wid !== 'mg' && wid !== 'cannon') wid = me.primary;
+      if (wid !== me.primary && wid !== 'pistol' && wid !== 'mg' && wid !== 'cannon' && wid !== 'jetgun') wid = me.primary;
       const W = WEAPONS[wid];
       if (now - me.lastShot < W.rof * 800) return;
       me.lastShot = now;
