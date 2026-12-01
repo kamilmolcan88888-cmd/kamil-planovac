@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import * as M from './shared/map.js';
-import { WEAPONS, GRENADE, CLASSES, VEHICLES, VEHICLE_SPAWNS, seatWorld } from './shared/defs.js';
+import { MAPS } from './shared/map.js';
+import { WEAPONS, GRENADE, CLASSES, VEHICLES, seatWorld } from './shared/defs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
-const BOTS_PER_TEAM = Number(process.env.BOTS_PER_TEAM ?? 5);
+const MAX_ROOMS = Number(process.env.MAX_ROOMS ?? 30);
+const MAX_HUMANS = 16;
 const START_TICKETS = 150;
 const TICK = 20, DT = 1 / TICK;
 const MAX_RANGE = 150;
@@ -44,8 +45,9 @@ const server = http.createServer((req, res) => {
   res.writeHead(404); res.end('Not found');
 });
 
+function createRoom(code, mapId, botsPerTeam) {
+  const M = MAPS[mapId];
 // ---------- stav hry ----------
-const wss = new WebSocketServer({ server, maxPayload: 2048 });
 const players = new Map();
 let nextId = 1;
 const game = { tickets: [START_TICKETS, START_TICKETS], pts: M.POINTS.map(() => ({ owner: -1, prog: 0 })), over: false, overAt: 0, bleedT: 0 };
@@ -59,7 +61,7 @@ const humans = () => [...players.values()].filter((p) => !p.bot);
 const BOT_NAMES = ['Tan', 'Minh', 'Jones', 'Miller', 'Hoang', 'Smith', 'Linh', 'Davis', 'Bao', 'Brown', 'Quan', 'Wilson', 'Nam', 'Clark', 'Duc', 'Moore'];
 
 function roster() {
-  broadcast({ t: 'roster', list: [...players.values()].map((p) => [p.id, p.name, p.team, p.kills, p.deaths, p.bot ? 1 : 0]) });
+  broadcast({ t: 'roster', list: [...players.values()].map((p) => [p.id, p.name, p.team, p.kills, p.deaths, p.bot ? 1 : 0, p.primary]) });
 }
 
 function spawn(p) {
@@ -93,7 +95,7 @@ function teamCount(team, onlyHumans) {
 }
 function rebalanceBots() {
   for (const team of [0, 1]) {
-    const want = Math.max(0, BOTS_PER_TEAM - teamCount(team, true));
+    const want = Math.max(0, botsPerTeam - teamCount(team, true));
     let have = [...players.values()].filter((p) => p.bot && p.team === team);
     while (have.length < want) {
       const name = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
@@ -118,7 +120,7 @@ function makeVehicle(sp) {
   vehicles.push(v);
   return v;
 }
-VEHICLE_SPAWNS.forEach(makeVehicle);
+M.VEHICLE_SPAWNS.forEach(makeVehicle);
 const vehOf = (p) => (p.seat ? vehicles.find((v) => v.id === p.seat.v) : null);
 const isProtected = (p) => { const v = vehOf(p); return !!v && !VEHICLES[v.type].exposed; };
 
@@ -435,7 +437,7 @@ function newRound() {
 
 // ---------- hlavný cyklus ----------
 let lastTick = Date.now();
-setInterval(() => {
+function tick() {
   const now = Date.now();
   const dt = Math.min(0.1, (now - lastTick) / 1000);
   lastTick = now;
@@ -462,28 +464,24 @@ setInterval(() => {
     v: vehicles.map((v) => [v.id, v.type, v.team, r2(v.x), r2(v.y), r2(v.z), r2(v.yaw), r2(v.pitch), r2(v.roll), Math.round(v.hp), r2(v.tyaw), r2(v.tpitch), v.seats, v.dead ? 1 : 0]),
   });
   for (const p of players.values()) if (p.ws && p.ws.readyState === 1) p.ws.send(msg);
-}, 1000 / TICK);
+}
+const timer = setInterval(tick, 1000 / TICK);
 
-// ---------- spojenia ----------
-wss.on('connection', (ws) => {
-  let me = null;
-  ws.isAlive = true;
-  ws.on('pong', () => { ws.isAlive = true; });
-  ws.on('message', (raw) => {
-    let m;
-    try { m = JSON.parse(raw); } catch { return; }
-    if (m.t === 'join' && !me) {
-      const a = teamCount(0, true), b = teamCount(1, true);
-      const team = a < b ? 0 : b < a ? 1 : Math.round(Math.random());
-      const name = String(m.name || '').replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 14) || `Vojak${nextId}`;
-      me = addPlayer({ ws, name, team, cls: Math.max(0, Math.min(CLASSES.length - 1, Number(m.cls) | 0)) });
-      rebalanceBots();
-      send(me, { t: 'welcome', id: me.id, team: me.team });
-      spawn(me);
-      roster();
-      return;
-    }
-    if (!me) return;
+
+// ---------- API miestnosti ----------
+let emptySince = Date.now();
+function onJoin(ws, rawName, rawCls) {
+  const a = teamCount(0, true), b = teamCount(1, true);
+  const team = a < b ? 0 : b < a ? 1 : Math.round(Math.random());
+  const name = String(rawName || '').replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 14) || `Vojak${nextId}`;
+  const me = addPlayer({ ws, name, team, cls: Math.max(0, Math.min(CLASSES.length - 1, Number(rawCls) | 0)) });
+  rebalanceBots();
+  send(me, { t: 'welcome', id: me.id, team: me.team, code, map: mapId });
+  spawn(me);
+  roster();
+  return me;
+}
+function onMessage(me, m) {
     if (m.t === 'cls') { me.cls = Math.max(0, Math.min(CLASSES.length - 1, Number(m.cls) | 0)); return; }
     if (!me.alive || game.over) return;
     const now = Date.now();
@@ -543,20 +541,69 @@ wss.on('connection', (ws) => {
       me.lastShot = now;
       fire(me, d[0], d[1], d[2], wid, opt);
     }
+}
+function onLeave(me) {
+  if (me.seat) leaveSeat(me, true);
+  players.delete(me.id);
+  rebalanceBots();
+  if (!humans().length) emptySince = Date.now();
+}
+rebalanceBots();
+return {
+  code, mapId, humans, onJoin, onMessage, onLeave,
+  get emptyFor() { return humans().length ? 0 : Date.now() - emptySince; },
+  destroy() { clearInterval(timer); },
+};
+}
+
+// ---------- spojenia ----------
+const wss = new WebSocketServer({ server, maxPayload: 2048 });
+const rooms = new Map();
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function genCode() {
+  for (let k = 0; k < 50; k++) {
+    let c = ''; for (let i = 0; i < 4; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+    if (!rooms.has(c)) return c;
+  }
+  return null;
+}
+const reply = (ws, obj) => { if (ws.readyState === 1) ws.send(JSON.stringify(obj)); };
+
+wss.on('connection', (ws) => {
+  let room = null, me = null;
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('message', (raw) => {
+    let m;
+    try { m = JSON.parse(raw); } catch { return; }
+    if (!room) {
+      if (m.t === 'create') {
+        const mapId = MAPS[m.map] ? m.map : 'jungle';
+        const bots = Math.max(0, Math.min(8, Number(m.bots ?? 5) | 0));
+        const code = rooms.size >= MAX_ROOMS ? null : genCode();
+        if (!code) { reply(ws, { t: 'err', msg: 'Server je plný, skús to neskôr.' }); return; }
+        room = createRoom(code, mapId, bots); rooms.set(code, room);
+        me = room.onJoin(ws, m.name, m.cls);
+        console.log(`miestnosť ${code} (${mapId}, boty ${bots}) – aktívnych: ${rooms.size}`);
+      } else if (m.t === 'join') {
+        const code = String(m.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        const r = rooms.get(code);
+        if (!r) { reply(ws, { t: 'err', msg: `Hra s kódom „${code || '—'}“ neexistuje.` }); return; }
+        if (r.humans().length >= MAX_HUMANS) { reply(ws, { t: 'err', msg: 'Hra je plná.' }); return; }
+        room = r; me = room.onJoin(ws, m.name, m.cls);
+      }
+      return;
+    }
+    room.onMessage(me, m);
   });
-  ws.on('close', () => {
-    if (!me) return;
-    if (me.seat) leaveSeat(me, true);
-    players.delete(me.id);
-    rebalanceBots();
-  });
+  ws.on('close', () => { if (room && me) room.onLeave(me); });
 });
 setInterval(() => {
   for (const ws of wss.clients) {
     if (!ws.isAlive) { ws.terminate(); continue; }
     ws.isAlive = false; ws.ping();
   }
+  for (const [code, r] of rooms) if (r.emptyFor > 30000) { r.destroy(); rooms.delete(code); console.log(`miestnosť ${code} zrušená – aktívnych: ${rooms.size}`); }
 }, 15000);
 
-rebalanceBots();
-server.listen(PORT, '0.0.0.0', () => console.log(`Vietnam Strike beží na http://0.0.0.0:${PORT}  (boty na tím: ${BOTS_PER_TEAM})`));
+server.listen(PORT, '0.0.0.0', () => console.log(`Vietnam Strike beží na http://0.0.0.0:${PORT}`));

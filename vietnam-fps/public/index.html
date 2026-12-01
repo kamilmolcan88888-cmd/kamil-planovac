@@ -9,33 +9,71 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Vietnam Strike</title>
 <style>
-  :root { --acc:#ffb020; --us:#4da3ff; --nva:#ff5a4d; }
+  :root { --acc:#ffb020; --us:#4da3ff; --nva:#ff5a4d; --tbs:1; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; touch-action:none; }
   html,body { margin:0; height:100%; overflow:hidden; background:#101a0c; color:#fff; font-family:system-ui,"Segoe UI",Roboto,sans-serif; }
   canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; }
   .hud { position:fixed; pointer-events:none; text-shadow:0 1px 3px #000; }
-  #menu { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(8,16,6,.55); z-index:20; }
-  #menu .card { width:min(92vw,440px); max-height:96vh; overflow:auto; padding:18px 20px; background:rgba(16,26,12,.88); border:1px solid #4b5e2f; border-radius:14px; text-align:center; touch-action:pan-y; }
-  #menu h1 { margin:0 0 2px; font-size:30px; letter-spacing:2px; color:var(--acc); }
-  #menu p { margin:6px 0; font-size:13px; opacity:.85; line-height:1.4; }
-  #menu input[type=text] { width:100%; padding:12px; font-size:17px; border-radius:8px; border:1px solid #4b5e2f; background:#0c1409; color:#fff; text-align:center; user-select:text; -webkit-user-select:text; touch-action:auto; }
-  #menu label { display:block; margin-top:10px; font-size:12px; opacity:.8; }
-  #menu input[type=range] { width:100%; touch-action:auto; }
-  #play { margin-top:14px; width:100%; padding:14px; font-size:20px; font-weight:800; letter-spacing:2px; color:#1b1200; background:var(--acc); border:0; border-radius:10px; }
-  #play:disabled { opacity:.5; }
-  #status { min-height:18px; font-size:12px; color:#ff9; }
-  #rotate { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; background:#101a0c; font-size:20px; text-align:center; padding:30px; }
-  @media (orientation:portrait) { body.touch #rotate { display:flex; } }
+  [hidden] { display:none !important; }
+  body:not(.playing) .hud, body:not(.playing) #touch, body:not(.playing) #scope, body:not(.playing) #deathCls, body:not(.playing) #score { display:none !important; }
 
+  /* ---------- menu ---------- */
+  #menu { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(8,16,6,.5); z-index:20; touch-action:pan-y; }
+  #menu.pause { background:rgba(8,16,6,.78); }
+  .card { width:min(94vw,470px); max-height:96vh; overflow:auto; padding:16px 20px; background:rgba(16,26,12,.9); border:1px solid #4b5e2f; border-radius:14px; text-align:center; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
+  .card.wide { width:min(94vw,560px); }
+  .card h1 { margin:0 0 2px; font-size:32px; letter-spacing:3px; color:var(--acc); }
+  .card h2 { margin:0 0 10px; font-size:20px; color:var(--acc); letter-spacing:1px; }
+  .card p { margin:6px 0; font-size:13px; opacity:.85; line-height:1.4; }
+  .card .sub { font-size:12px; opacity:.7; margin-bottom:12px; }
+  .mbtn { display:block; width:100%; margin-top:10px; padding:14px; font-size:18px; font-weight:800; letter-spacing:2px; color:#fff; background:#26361a; border:1px solid #4b5e2f; border-radius:10px; touch-action:manipulation; cursor:pointer; }
+  .mbtn.main { color:#1b1200; background:var(--acc); border:0; }
+  .mbtn.small { font-size:14px; padding:10px; letter-spacing:1px; }
+  .mbtn:disabled { opacity:.45; }
+  .mbtn:focus-visible, .cls button:focus-visible, .mapc:focus-visible, .tabs button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #7fd6ff; outline-offset:2px; }
+  .mbtn.focus, .cls button.focus, .mapc.focus, .tabs button.focus { outline:3px solid #7fd6ff; outline-offset:2px; }
+  .card input[type=text] { width:100%; padding:12px; font-size:17px; border-radius:8px; border:1px solid #4b5e2f; background:#0c1409; color:#fff; text-align:center; user-select:text; -webkit-user-select:text; touch-action:auto; margin-top:6px; }
+  #codeIn { font-size:34px; letter-spacing:10px; font-weight:800; text-transform:uppercase; padding:10px 8px 10px 18px; }
+  .lbl { display:block; margin-top:12px; font-size:12px; opacity:.85; text-align:left; }
+  .status { min-height:18px; font-size:13px; color:#ffd36a; margin-top:8px; }
+  .cls { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; }
+  .cls button { padding:8px 6px; border-radius:8px; border:1px solid #4b5e2f; background:#0c1409; color:#fff; font-size:13px; text-align:left; touch-action:manipulation; }
+  .cls button small { display:block; opacity:.7; font-size:10.5px; }
+  .cls button.sel { border-color:var(--acc); background:#2a2410; }
+  .maps { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .mapc { padding:0; border-radius:10px; border:2px solid #4b5e2f; background:#0c1409; color:#fff; overflow:hidden; text-align:center; touch-action:manipulation; font-size:14px; font-weight:700; }
+  .mapc div { height:56px; } .mapc span { display:block; padding:6px; }
+  .mapc.sel { border-color:var(--acc); }
+  .mapc[data-map=jungle] div { background:linear-gradient(#a9b8a0 0 30%,#2f5a24 30% 70%,#3b6e8a 70%); }
+  .mapc[data-map=desert] div { background:linear-gradient(#e8d6ac 0 30%,#d2ad6a 30% 70%,#4f8c8a 70%); }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; text-align:left; font-size:14px; }
+  .row label { flex:1; }
+  .row input[type=range] { width:50%; touch-action:auto; }
+  .row .val { min-width:38px; text-align:right; opacity:.8; font-size:13px; }
+  .row select { background:#0c1409; color:#fff; border:1px solid #4b5e2f; border-radius:6px; padding:6px; font-size:14px; touch-action:auto; }
+  .row input[type=checkbox] { width:24px; height:24px; accent-color:var(--acc); touch-action:manipulation; }
+  .tabs { display:flex; gap:6px; margin-bottom:6px; }
+  .tabs button { flex:1; padding:9px 4px; border-radius:8px; border:1px solid #4b5e2f; background:#0c1409; color:#fff; font-size:13px; font-weight:700; touch-action:manipulation; }
+  .tabs button.sel { background:var(--acc); color:#1b1200; border-color:var(--acc); }
+  .pad-info { margin-top:12px; padding:8px 10px; border-radius:8px; background:rgba(255,255,255,.06); font-size:12.5px; text-align:left; line-height:1.45; }
+  .pad-info b.ok { color:#7ee07e; } .pad-info b.no { color:#ffb86b; }
+  .map-tbl { width:100%; font-size:12px; border-collapse:collapse; margin-top:6px; } .map-tbl td { padding:2px 4px; text-align:left; border-bottom:1px solid rgba(255,255,255,.08); } .map-tbl td:first-child { opacity:.85; width:46%; }
+  #help { font-size:12px; opacity:.7; }
+  #rotate { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; background:#101a0c; font-size:20px; text-align:center; padding:30px; }
+  @media (orientation:portrait) { body.touch.playing #rotate { display:flex; } }
+
+  /* ---------- HUD ---------- */
   #tickets { top:6px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; font-weight:800; font-size:18px; }
   #tickets .t { padding:2px 10px; border-radius:6px; background:rgba(0,0,0,.45); min-width:54px; text-align:center; }
   #tickets .us { color:var(--us); } #tickets .nva { color:var(--nva); }
   #pts { display:flex; gap:5px; }
   #pts .p { width:26px; height:26px; border-radius:50%; background:rgba(0,0,0,.5); border:2px solid #888; font-size:13px; line-height:22px; text-align:center; }
+  #roomCode { top:38px; left:50%; transform:translateX(-50%); font-size:12px; opacity:.8; background:rgba(0,0,0,.35); padding:1px 8px; border-radius:6px; }
   #mini { top:6px; left:6px; width:120px; height:120px; border-radius:50%; background:rgba(0,0,0,.35); border:2px solid rgba(255,255,255,.35); }
-  #feed { top:6px; right:70px; width:230px; font-size:13px; text-align:right; }
+  #feed { top:6px; right:130px; width:230px; font-size:13px; text-align:right; }
   #feed div { margin-bottom:2px; padding:1px 6px; background:rgba(0,0,0,.4); border-radius:4px; display:inline-block; }
   #feed br { line-height:0; }
+  #fps { top:130px; left:8px; font-size:12px; color:#9f9; display:none; }
   #cross { top:50%; left:50%; width:22px; height:22px; margin:-11px 0 0 -11px; }
   #cross::before,#cross::after { content:""; position:absolute; background:rgba(255,255,255,.85); }
   #cross::before { left:10px; top:0; width:2px; height:22px; -webkit-mask:linear-gradient(#000 0 8px,transparent 8px 14px,#000 14px); mask:linear-gradient(#000 0 8px,transparent 8px 14px,#000 14px); }
@@ -49,49 +87,47 @@
   #hpbar { width:150px; height:14px; background:rgba(0,0,0,.55); border:1px solid rgba(255,255,255,.4); border-radius:7px; overflow:hidden; }
   #hpfill { height:100%; width:100%; background:#5bd35b; transition:width .15s; }
   #ammo { font-size:26px; font-weight:800; line-height:1; } #ammo small { font-size:13px; opacity:.8; }
+  #nades { font-size:13px; opacity:.9; }
   #msg { top:28%; width:100%; text-align:center; font-size:26px; font-weight:800; color:var(--acc); }
   #msg small { display:block; font-size:15px; color:#fff; font-weight:500; }
   #killmsg { top:40%; width:100%; text-align:center; font-size:20px; font-weight:800; color:#ff6; opacity:0; transition:opacity .4s; }
-  #score { inset:0; display:none; align-items:center; justify-content:center; z-index:15; pointer-events:none; }
+  #caps { bottom:62px; left:50%; transform:translateX(-50%); width:min(92vw,520px); text-align:center; display:flex; flex-direction:column; align-items:center; gap:3px; }
+  #caps div { background:rgba(0,0,0,.62); padding:2px 10px; border-radius:5px; font-size:calc(13px * var(--cap,1)); transition:opacity .5s; }
+  #score { inset:0; display:none; align-items:center; justify-content:center; z-index:15; pointer-events:none; position:fixed; }
   #score .box { background:rgba(0,0,0,.72); border-radius:10px; padding:10px 16px; min-width:min(90vw,520px); max-height:90vh; overflow:hidden; font-size:13px; }
   #score table { width:100%; border-collapse:collapse; } #score td,#score th { padding:2px 6px; text-align:left; }
   #score .us td:first-child { color:var(--us); } #score .nva td:first-child { color:var(--nva); }
   #score tr.me { background:rgba(255,255,255,.15); }
+  #deathCls { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); width:min(92vw,520px); display:none; z-index:12; }
+  #deathCls .cls { grid-template-columns:repeat(4,1fr); }
+  #scope { position:fixed; inset:0; display:none; pointer-events:none; background:radial-gradient(circle at center, transparent 0 30vh, #000 31vh); }
+  #scope::before,#scope::after { content:""; position:absolute; background:#000; }
+  #scope::before { left:50%; top:calc(50% - 30vh); width:1px; height:60vh; } #scope::after { top:50%; left:calc(50% - 30vh); height:1px; width:60vh; }
+  #vbox { top:62px; left:50%; transform:translateX(-50%); text-align:center; font-size:13px; display:none; }
+  #vbox .bar { width:160px; height:8px; margin:3px auto 0; background:rgba(0,0,0,.55); border-radius:4px; overflow:hidden; }
+  #vbox .bar div { height:100%; background:#e0b030; }
+  #prompt { bottom:92px; left:50%; transform:translateX(-50%); font-size:15px; font-weight:700; color:var(--acc); display:none; }
 
-  /* dotykové ovládanie */
+  /* ---------- dotykové ovládanie ---------- */
   #touch { display:none; }
   body.touch #touch { display:block; }
-  body.touch.playing #cross { display:block; }
   #joyBase { position:fixed; width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%; border:2px solid rgba(255,255,255,.35); background:rgba(255,255,255,.08); display:none; pointer-events:none; }
   #joyKnob { position:absolute; width:50px; height:50px; left:35px; top:35px; border-radius:50%; background:rgba(255,255,255,.4); }
-  .tb { position:fixed; border-radius:50%; background:rgba(255,255,255,.14); border:2px solid rgba(255,255,255,.5); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; color:#fff; text-shadow:0 1px 3px #000; }
+  .tb { position:fixed; border-radius:50%; background:rgba(255,255,255,.14); border:2px solid rgba(255,255,255,.5); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; color:#fff; text-shadow:0 1px 3px #000; transform:scale(var(--tbs)); }
   .tb.on { background:rgba(255,176,32,.5); }
   #bFire { right:max(18px,env(safe-area-inset-right)); bottom:22px; width:96px; height:96px; font-size:15px; background:rgba(255,80,40,.25); border-color:#ff7a50; }
   #bFire2 { left:max(150px,18vw); bottom:30px; width:70px; height:70px; font-size:12px; background:rgba(255,80,40,.2); border-color:#ff7a50; }
   #bJump { right:max(124px,env(safe-area-inset-right)); bottom:100px; width:64px; height:64px; }
   #bRel { right:max(24px,env(safe-area-inset-right)); bottom:130px; width:56px; height:56px; }
   #bScore { top:8px; right:max(8px,env(safe-area-inset-right)); width:50px; height:34px; border-radius:8px; font-size:12px; }
-  .cls { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; }
-  .cls button { padding:8px 4px; border-radius:8px; border:1px solid #4b5e2f; background:#0c1409; color:#fff; font-size:13px; text-align:left; touch-action:manipulation; }
-  .cls button small { display:block; opacity:.7; font-size:10.5px; }
-  .cls button.sel { border-color:var(--acc); background:#2a2410; }
-  #deathCls { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); width:min(92vw,520px); display:none; z-index:12; }
-  #deathCls .cls { grid-template-columns:repeat(4,1fr); }
-  #scope { position:fixed; inset:0; display:none; pointer-events:none; background:radial-gradient(circle at center, transparent 0 30vh, #000 31vh); }
-  #scope::before,#scope::after { content:""; position:absolute; background:#000; }
-  #scope::before { left:50%; top:calc(50% - 30vh); width:1px; height:60vh; } #scope::after { top:50%; left:calc(50% - 30vh); height:1px; width:60vh; }
-  #vbox { top:44px; left:50%; transform:translateX(-50%); text-align:center; font-size:13px; display:none; }
-  #vbox .bar { width:160px; height:8px; margin:3px auto 0; background:rgba(0,0,0,.55); border-radius:4px; overflow:hidden; }
-  #vbox .bar div { height:100%; background:#e0b030; }
-  #prompt { bottom:70px; left:50%; transform:translateX(-50%); font-size:15px; font-weight:700; color:var(--acc); display:none; }
-  #bEnter { right:max(22px,env(safe-area-inset-right)); bottom:205px; width:72px; height:72px; background:rgba(80,200,80,.25); border-color:#7f7; display:none; }
-  #bSeat { right:max(110px,env(safe-area-inset-right)); bottom:205px; width:56px; height:56px; display:none; font-size:11px; }
+  #bPause { top:8px; right:max(66px,env(safe-area-inset-right)); width:50px; height:34px; border-radius:8px; font-size:16px; }
   #bGren { right:max(200px,env(safe-area-inset-right)); bottom:30px; width:62px; height:62px; }
   #bSwap { right:max(200px,env(safe-area-inset-right)); bottom:100px; width:56px; height:56px; font-size:11px; }
+  #bEnter { right:max(22px,env(safe-area-inset-right)); bottom:205px; width:72px; height:72px; background:rgba(80,200,80,.25); border-color:#7f7; display:none; }
+  #bSeat { right:max(110px,env(safe-area-inset-right)); bottom:205px; width:56px; height:56px; display:none; font-size:11px; }
   #bZoom { right:max(24px,env(safe-area-inset-right)); bottom:290px; width:56px; height:56px; display:none; font-size:12px; }
   #bUp { left:max(24px,env(safe-area-inset-left)); bottom:170px; width:60px; height:60px; display:none; }
   #bDown { left:max(24px,env(safe-area-inset-left)); bottom:100px; width:60px; height:60px; display:none; }
-  #nades { font-size:13px; opacity:.9; }
 </style>
 <script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/":"/vendor/three-addons/"}}</script>
 </head>
@@ -100,13 +136,16 @@
 
 <canvas id="mini" class="hud" width="120" height="120"></canvas>
 <div id="tickets" class="hud"><div class="t us" id="tkUS">150</div><div id="pts"><div class="p">A</div><div class="p">B</div><div class="p">C</div></div><div class="t nva" id="tkNVA">150</div></div>
+<div id="roomCode" class="hud"></div>
 <div id="feed" class="hud"></div>
+<div id="fps" class="hud"></div>
 <div id="cross" class="hud"></div>
 <div id="hitm" class="hud"></div>
 <div id="dmg" class="hud"></div>
 <div id="vitals" class="hud"><div><div id="hpbar"><div id="hpfill"></div></div><div id="teamlbl" style="font-size:12px;margin-top:2px"></div></div><div><div id="ammo">30<small> / 30</small></div><div id="nades"></div></div></div>
 <div id="msg" class="hud"></div>
 <div id="killmsg" class="hud"></div>
+<div id="caps" class="hud"></div>
 <div id="scope"></div>
 <div id="vbox" class="hud"></div>
 <div id="prompt" class="hud"></div>
@@ -120,6 +159,7 @@
   <div class="tb" id="bJump" data-btn="jump">SKOK</div>
   <div class="tb" id="bRel" data-btn="reload">NABIŤ</div>
   <div class="tb" id="bScore" data-btn="score">SKÓRE</div>
+  <div class="tb" id="bPause" data-btn="pause">☰</div>
   <div class="tb" id="bGren" data-btn="gren">GRANÁT</div>
   <div class="tb" id="bSwap" data-btn="swap">ZBRAŇ</div>
   <div class="tb" id="bEnter" data-btn="enter">NASTÚP</div>
@@ -129,16 +169,116 @@
   <div class="tb" id="bDown" data-btn="down">▼</div>
 </div>
 
-<div id="menu"><div class="card">
-  <h1>VIETNAM STRIKE</h1>
-  <p>Multiplayer FPS · USA vs. NVA · Conquest 3 bodov · boti dopĺňajú tímy</p>
-  <input type="text" id="name" maxlength="14" placeholder="Tvoja prezývka" autocomplete="off">
-  <div class="cls" id="clsBtns"></div>
-  <label>Citlivosť otáčania <input type="range" id="sens" min="3" max="20" value="9"></label>
-  <button id="play" disabled>Načítavam modely…</button>
-  <div id="status"></div>
-  <p id="help"></p>
-</div></div>
+<!-- ======================= MENU ======================= -->
+<div id="menu">
+  <div class="card" id="scr-main" data-screen>
+    <h1>VIETNAM STRIKE</h1>
+    <p class="sub">USA vs. NVA · Conquest · vozidlá · multiplayer</p>
+    <button class="mbtn main" id="bMulti" disabled>Načítavam modely…</button>
+    <button class="mbtn" id="bSettings">NASTAVENIA</button>
+    <button class="mbtn" id="bExit">EXIT</button>
+    <p id="padHint" class="sub" style="margin-top:14px"></p>
+  </div>
+
+  <div class="card" id="scr-mp" data-screen hidden>
+    <h2>MULTIPLAYER</h2>
+    <button class="mbtn main" id="bCreate">VYTVORIŤ HRU</button>
+    <button class="mbtn" id="bJoin">PRIPOJIŤ SA KÓDOM</button>
+    <button class="mbtn small" data-back>SPÄŤ</button>
+  </div>
+
+  <div class="card wide" id="scr-create" data-screen hidden>
+    <h2>VYTVORIŤ HRU</h2>
+    <input type="text" id="nameC" maxlength="14" placeholder="Tvoja prezývka" autocomplete="off">
+    <span class="lbl">Mapa</span>
+    <div class="maps" id="mapBtns">
+      <button class="mapc sel" data-map="jungle"><div></div><span>Džungľa</span></button>
+      <button class="mapc" data-map="desert"><div></div><span>Púšť</span></button>
+    </div>
+    <div class="row"><label>Boti na tím</label><input type="range" id="botsIn" min="0" max="8" value="5"><span class="val" id="botsVal">5</span></div>
+    <span class="lbl">Trieda</span>
+    <div class="cls" id="clsBtnsC"></div>
+    <button class="mbtn main" id="bStart">ŠTART</button>
+    <div class="status" id="stC"></div>
+    <button class="mbtn small" data-back>SPÄŤ</button>
+    <p class="sub">Po vytvorení dostaneš 4-znakový kód, ktorý pošli kamarátom.</p>
+  </div>
+
+  <div class="card" id="scr-join" data-screen hidden>
+    <h2>PRIPOJIŤ SA KÓDOM</h2>
+    <input type="text" id="nameJ" maxlength="14" placeholder="Tvoja prezývka" autocomplete="off">
+    <span class="lbl">Kód hry</span>
+    <input type="text" id="codeIn" maxlength="6" placeholder="ABCD" autocomplete="off" autocapitalize="characters" inputmode="text">
+    <span class="lbl">Trieda</span>
+    <div class="cls" id="clsBtnsJ"></div>
+    <button class="mbtn main" id="bDoJoin">PRIPOJIŤ</button>
+    <div class="status" id="stJ"></div>
+    <button class="mbtn small" data-back>SPÄŤ</button>
+  </div>
+
+  <div class="card wide" id="scr-settings" data-screen hidden>
+    <h2>NASTAVENIA</h2>
+    <div class="tabs" id="setTabs">
+      <button data-tab="audio" class="sel">Zvuk a titulky</button><button data-tab="video">Video</button><button data-tab="ctrl">Ovládanie</button>
+    </div>
+    <div data-panel="audio">
+      <div class="row"><label>Celková hlasitosť</label><input type="range" data-set="master" min="0" max="100"><span class="val"></span></div>
+      <div class="row"><label>Efekty (výstrely, výbuchy)</label><input type="range" data-set="sfx" min="0" max="100"><span class="val"></span></div>
+      <div class="row"><label>Motory vozidiel</label><input type="range" data-set="engine" min="0" max="100"><span class="val"></span></div>
+      <div class="row"><label>Titulky (popis zvukov)</label><input type="checkbox" data-set="subtitles"></div>
+      <div class="row"><label>Veľkosť titulkov</label><select data-set="subSize"><option value="s">Malé</option><option value="m">Stredné</option><option value="l">Veľké</option></select></div>
+      <div class="row"><label>Titulky: smer a vzdialenosť</label><input type="checkbox" data-set="subDir"></div>
+      <p class="sub">Titulky popisujú dôležité zvuky v okolí – streľbu, výbuchy, vozidlá – aj so smerom a vzdialenosťou.</p>
+    </div>
+    <div data-panel="video" hidden>
+      <div class="row"><label>Kvalita grafiky</label><select data-set="quality"><option value="low">Nízka (rýchla)</option><option value="medium">Stredná</option><option value="high">Vysoká</option></select></div>
+      <div class="row"><label>Zorné pole (FOV)</label><input type="range" data-set="fov" min="60" max="100"><span class="val"></span></div>
+      <div class="row"><label>Kroviny a tráva</label><input type="checkbox" data-set="bushes"></div>
+      <div class="row"><label>Zobraziť FPS</label><input type="checkbox" data-set="showFps"></div>
+      <button class="mbtn small" id="bFull">CELÁ OBRAZOVKA</button>
+    </div>
+    <div data-panel="ctrl" hidden>
+      <div class="row"><label>Citlivosť myši / dotyku</label><input type="range" data-set="sens" min="1" max="25"><span class="val"></span></div>
+      <div class="row"><label>Invertovať os Y</label><input type="checkbox" data-set="invertY"></div>
+      <div class="row"><label>Veľkosť dotykových tlačidiel</label><input type="range" data-set="btnScale" min="70" max="140" step="5"><span class="val"></span></div>
+      <div class="row"><label>Citlivosť páčok ovládača</label><input type="range" data-set="gpSens" min="1" max="12"><span class="val"></span></div>
+      <div class="row"><label>Mŕtva zóna páčok (%)</label><input type="range" data-set="gpDead" min="0" max="35"><span class="val"></span></div>
+      <div class="row"><label>Vibrácie ovládača</label><input type="checkbox" data-set="vibration"></div>
+      <div class="pad-info" id="padInfo"></div>
+      <table class="map-tbl">
+        <tr><td>Ľavá páčka / pravá páčka</td><td>pohyb / obzeranie</td></tr>
+        <tr><td>RT / R2</td><td>paľba (vo vozidle: zbraň vozidla)</td></tr>
+        <tr><td>LT / L2</td><td>zoom (odstrelovač)</td></tr>
+        <tr><td>A / ✕</td><td>skok · vrtuľník: stúpať</td></tr>
+        <tr><td>LB / L1</td><td>vrtuľník: klesať · pešo: šprint</td></tr>
+        <tr><td>RB / R1</td><td>granát</td></tr>
+        <tr><td>X / □</td><td>nabiť</td></tr>
+        <tr><td>Y / △</td><td>nastúpiť / vystúpiť</td></tr>
+        <tr><td>B / ○</td><td>pištoľ ↔ hlavná zbraň</td></tr>
+        <tr><td>D-pad ◀ ▶</td><td>zmeniť sedadlo vo vozidle</td></tr>
+        <tr><td>L3 (stlačená páčka)</td><td>šprint</td></tr>
+        <tr><td>Share/Back · Options/Start</td><td>skóre · pauza</td></tr>
+      </table>
+    </div>
+    <button class="mbtn small" data-back>SPÄŤ</button>
+  </div>
+
+  <div class="card" id="scr-pause" data-screen hidden>
+    <h2>PAUZA</h2>
+    <p id="pauseCode" class="sub"></p>
+    <button class="mbtn main" id="bResume">POKRAČOVAŤ</button>
+    <button class="mbtn" id="bPauseSet">NASTAVENIA</button>
+    <button class="mbtn" id="bCopy">KOPÍROVAŤ KÓD HRY</button>
+    <button class="mbtn" id="bLeave">OPUSTIŤ HRU</button>
+    <p class="sub">Hra pre ostatných beží ďalej – tvoj vojak počas pauzy stojí.</p>
+  </div>
+
+  <div class="card" id="scr-exit" data-screen hidden>
+    <h2>Ďakujeme za hru</h2>
+    <p>Prehliadač nedovolí hre zavrieť kartu sám. Zavri kartu (alebo aplikáciu) ručne.</p>
+    <button class="mbtn main" id="bBackMain">SPÄŤ DO MENU</button>
+  </div>
+</div>
 <div id="rotate">📱 Otoč telefón na šírku</div>
 <script type="module" src="/game.js"></script>
 </body>

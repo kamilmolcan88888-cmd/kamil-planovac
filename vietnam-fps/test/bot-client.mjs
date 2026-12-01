@@ -4,7 +4,7 @@ const url = process.argv[2] || 'ws://localhost:' + (process.env.PORT || 3000);
 const ws = new WebSocket(url);
 let me, roster = new Map(), players = [], hits = 0, shots = 0, spawned = false, states = 0, shotEvents = 0;
 const fail = (m) => { console.error('FAIL:', m); process.exit(1); };
-ws.on('open', () => ws.send(JSON.stringify({ t: 'join', name: 'Tester' })));
+ws.on('open', () => ws.send(JSON.stringify({ t: 'create', name: 'Tester', cls: 0, map: process.env.MAP || 'jungle', bots: 5 })));
 ws.on('message', (raw) => {
   const m = JSON.parse(raw);
   if (m.t === 'welcome') me = m;

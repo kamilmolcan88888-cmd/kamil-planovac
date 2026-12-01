@@ -7,6 +7,7 @@ Multiplayer FPS pre mobil (prehliadač), štýl Battlefield Vietnam: **USA vs. N
 ```bash
 npm install
 npm start            # http://localhost:3000   (PORT=8080 npm start pre iný port)
+# kamaráti na rovnakej sieti: http://<IP-servera>:3000 → Multiplayer → Pripojiť sa kódom
 ```
 Na telefóne otvor `http://<IP-servera>:3000` (rovnaká Wi-Fi). Pre hru cez internet daj server za
 reverse proxy / Cloudflare Tunnel (HTTPS → WebSocket funguje automaticky, klient použije `wss://`).
@@ -17,6 +18,16 @@ docker build -t vietnam-strike .
 docker run -d --restart unless-stopped -p 3000:3000 -e BOTS_PER_TEAM=5 vietnam-strike
 ```
 `BOTS_PER_TEAM` = počet botov na tím (human hráči ich postupne nahrádzajú; 0 = bez botov).
+
+## Menu, miestnosti a nastavenia
+- **Multiplayer:** *Vytvoriť hru* (mapa, počet botov na tím, trieda) → dostaneš 4-znakový kód. Kamaráti dajú *Pripojiť sa kódom*. Kód je v hre pod tabuľkou tiketov aj v pauze (kopírovanie). Miestnosť zanikne 30 s po odchode posledného hráča (max. 16 ľudí, `MAX_ROOMS` obmedzuje počet hier).
+- **Nastavenia:** Zvuk a titulky (hlasitosti, titulky so smerom a vzdialenosťou zvukov), Video (kvalita, FOV, kroviny, FPS, celá obrazovka), Ovládanie (citlivosť, invert Y, veľkosť dotykových tlačidiel, ovládač: citlivosť, mŕtva zóna, vibrácie).
+- **Ovládač PS4 / Xbox (Bluetooth alebo USB):** Gamepad API (štandardné mapovanie) – pohyb, mierenie, paľba, vozidlá, menu aj pauza. Spáruj ho v systéme a stlač ľubovoľné tlačidlo. Zoznam tlačidiel je v Nastaveniach → Ovládanie.
+- **Pauza** (☰ / Esc / P / Options): pokračovať, nastavenia, kód hry, opustiť hru. **Exit** – prehliadač nedovolí zavrieť kartu, preto sa zobrazí rozlúčková obrazovka.
+
+## Mapy
+- **Džungľa:** 3 rieky, kopce, 15 budov (domy, betónové objekty – s dverami a oknami, dá sa ísť dnu), husté stromy a kroviny.
+- **Púšť:** duny, planiny (mesas), oáza s jazerom, vádí, adobe dedina, pevnosť a ruiny, palmy, kaktusy, skaly, uschnuté stromy.
 
 ## Novinky: zbrane, triedy, vozidlá
 - **4 triedy** (výber v menu aj po smrti): Útočník (M16 / AK-47), Odstrelovač (zoom), Ženista (brokovnica), Podpora (samopal) + pištoľ a 2 granáty.
@@ -30,10 +41,11 @@ docker run -d --restart unless-stopped -p 3000:3000 -e BOTS_PER_TEAM=5 vietnam-s
 - Vo vozidle: WASD / ľavý palec riadi, myš/pravý palec otáča kameru (veža tanku a vrtuľník sledujú smer pohľadu).
 
 ## Architektúra
-- `server.mjs` – HTTP + WebSocket, 20 Hz tick, hitscan zásahy na serveri (hlava ×1.8), boti, capture bodov, tikety, kolá.
-- `shared/map.js` – deterministická mapa (terén, stromy, budovy, kolízie, lúč) – rovnaký kód na serveri aj klientovi.
+- `server.mjs` – HTTP + WebSocket, **miestnosti s kódom**, 20 Hz tick, hitscan zásahy na serveri (hlava ×1.8), boti, capture bodov, tikety, kolá.
+- `shared/map.js` – generátor máp (džungľa, púšť): terén, rieky, jazerá, kopce, budovy, vegetácia, kolízie, lúč – rovnaký kód na serveri aj klientovi.
 - `public/` – klient (Three.js), dotykové ovládanie, HUD, minimapa, zvuky (WebAudio).
 - `shared/defs.js` – zbrane, triedy, vozidlá a sedadlá (server aj klient).
+- `public/ui.js`, `settings.js`, `pad.js` – menu, nastavenia (localStorage), ovládač.
 - `public/models.js` – načítanie modelov zbraní/tanku a procedurálny jeep + vrtuľník.
 - `test/` – sieťové testy (`bot-client.mjs`, `vehicle-test.mjs`).
 
