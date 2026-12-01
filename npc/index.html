@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>NPC modely – low-poly</title>
+<style>
+  html,body{margin:0;height:100%;background:#1c1f26;color:#eee;font:14px system-ui,sans-serif;overflow:hidden;touch-action:none}
+  canvas{display:block;width:100%;height:100%}
+  #ui{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;flex-wrap:wrap;justify-content:center;background:linear-gradient(transparent,#000a)}
+  button{background:#2f3542;color:#fff;border:1px solid #556;border-radius:10px;padding:12px 14px;font:inherit;min-height:44px}
+  button.on{background:#3b82f6;border-color:#3b82f6}
+  #info{position:fixed;top:8px;left:12px;font-size:12px;opacity:.8;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="info"></div>
+<div id="ui">
+  <button data-n="0" class="on">Bunda</button>
+  <button data-n="1">Kapucňa</button>
+  <button id="walk">Chôdza</button>
+  <button id="glb">Export GLB</button>
+</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+// ---------- materiály (zdieľané, flat shading = lacné a čisté) ----------
+const mats = {};
+const M = (hex, rough = 1) => mats[hex] ??= new THREE.MeshLambertMaterial({ color: hex, flatShading: true });
+
+// jednoduchá textúra potlače (abstraktné bloky, 128 px)
+function printTexture(base) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#2a2a2c';
+  g.fillRect(34, 14, 22, 100);          // tvár (silueta)
+  [[62,18,34,16],[62,38,34,16],[62,58,34,16],[62,78,34,16],[62,98,34,16]].forEach(r => g.fillRect(...r));
+  g.fillStyle = base;
+  [[66,22,26,8],[66,42,26,8],[66,62,26,8],[66,82,26,8],[66,102,26,8]].forEach(r => g.fillRect(...r));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function box(w, h, d, mat, x = 0, y = 0, z = 0, parent) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); parent?.add(m); return m;
+}
+
+// ---------- konfigurácie NPC ----------
+const CONFIGS = [
+  { name: 'Bunda', skin: 0xe2b99a, hair: 0x2b1d17, stubble: true, hairStyle: 'spiky',
+    top: 0x5a1f2a, jacket: 0x6e7378, pants: 0x1a1b21, sock: 0x9a9da3, shoe: 0xb8a487,
+    drawstring: true, pose: 'hips', hood: false },
+  { name: 'Kapucňa', skin: 0xd9a98a, hair: 0x2a2220, stubble: true, hairStyle: 'none',
+    top: 0xb7b9bb, jacket: null, pants: 0x15161a, sock: 0x15161a, shoe: 0x17181c,
+    stripe: true, pose: 'down', hood: true, print: true, slides: true },
+];
+
+function buildNPC(c) {
+  const root = new THREE.Group(); root.name = 'NPC_' + c.name;
+  const skin = M(c.skin), pants = M(c.pants), shoe = M(c.shoe);
+  const top = M(c.top);
+  const printMat = c.print ? new THREE.MeshLambertMaterial({ map: printTexture('#b7b9bb'), flatShading: true }) : null;
+  const outer = c.jacket ? M(c.jacket) : top;
+
+  // nohy (pivot v bedre)
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Group(); leg.position.set(s * 0.14, 0.92, 0); root.add(leg);
+    box(0.24, 0.62, 0.26, pants, 0, -0.31, 0, leg);
+    box(0.27, 0.22, 0.29, pants, 0, -0.66, 0, leg);           // zhrnutý lem teplákov
+    if (c.stripe) box(0.02, 0.8, 0.27, M(0xf0f0f0), s * 0.125, -0.38, 0, leg);
+    if (c.slides) {
+      box(0.26, 0.07, 0.38, shoe, 0, -0.86, 0.05, leg);
+      box(0.25, 0.012, 0.06, M(0xf0f0f0), 0, -0.82, 0.11, leg);
+      box(0.25, 0.012, 0.06, M(0xf0f0f0), 0, -0.82, 0.01, leg);
+      box(0.2, 0.06, 0.2, skin, 0, -0.8, 0.0, leg);
+    } else {
+      box(0.2, 0.08, 0.22, M(c.sock), 0, -0.8, 0, leg);
+      box(0.25, 0.14, 0.4, shoe, 0, -0.84, 0.07, leg);
+    }
+    legs.push(leg);
+  }
+  // panva + trup
+  box(0.58, 0.2, 0.32, pants, 0, 0.95, 0, root);
+  const torso = new THREE.Group(); torso.position.y = 1.05; root.add(torso);
+  box(0.56, 0.62, 0.32, top, 0, 0.31, 0, torso);
+  if (c.drawstring) { box(0.025, 0.28, 0.02, M(0xf2f2f2), -0.05, -0.02, 0.17, torso); box(0.025, 0.28, 0.02, M(0xf2f2f2), 0.05, -0.02, 0.17, torso); }
+  if (c.print) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), printMat);
+    p.position.set(0, 0.34, 0.161); torso.add(p);
+    box(0.34, 0.14, 0.04, outer, 0, 0.05, 0.17, torso); // vačok
+  }
+  if (c.jacket) { // rozopnutá bunda: dva panely + golier
+    for (const s of [-1, 1]) box(0.18, 0.64, 0.36, outer, s * 0.25, 0.31, 0, torso);
+    box(0.6, 0.12, 0.36, outer, 0, 0.6, -0.01, torso);
+  }
+  // hlava
+  const head = new THREE.Group(); head.position.y = 0.72; torso.add(head);
+  box(0.18, 0.1, 0.18, skin, 0, 0.02, 0, head);               // krk
+  box(0.34, 0.38, 0.34, skin, 0, 0.27, 0, head);
+  if (c.stubble) box(0.35, 0.16, 0.35, M(0x4a3a33), 0, 0.17, 0.005, head);
+  box(0.07, 0.02, 0.01, M(0x222), -0.08, 0.34, 0.172, head);  // oči
+  box(0.07, 0.02, 0.01, M(0x222), 0.08, 0.34, 0.172, head);
+  box(0.06, 0.07, 0.04, skin, 0, 0.27, 0.19, head);           // nos
+  if (c.hairStyle === 'spiky') {
+    box(0.36, 0.1, 0.36, M(c.hair), 0, 0.5, 0, head);
+    box(0.36, 0.2, 0.08, M(c.hair), 0, 0.36, -0.14, head);
+    for (let i = 0; i < 4; i++) box(0.07, 0.08, 0.07, M(c.hair), -0.12 + i * 0.08, 0.57, 0.08 - (i % 2) * 0.1, head);
+  }
+  if (c.hood) { // kapucňa cez oči
+    box(0.44, 0.5, 0.44, outer, 0, 0.34, -0.04, head);
+    box(0.34, 0.16, 0.05, M(0x2b2b2d), 0, 0.37, 0.19, head);   // tieň cez oči
+    box(0.2, 0.18, 0.2, outer, 0, 0.64, -0.12, head);          // špic kapucne
+    box(0.4, 0.1, 0.1, outer, 0, 0.05, 0.12, head);            // goliera pod bradou
+  }
+  // ruky (dvojsegmentové)
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const sh = new THREE.Group(); sh.position.set(s * 0.37, 0.58, 0); torso.add(sh);
+    box(0.19, 0.3, 0.22, outer, 0, -0.14, 0, sh);
+    const el = new THREE.Group(); el.position.y = -0.3; sh.add(el);
+    box(0.18, 0.3, 0.2, outer, 0, -0.14, 0, el);
+    box(0.17, 0.08, 0.2, M(c.jacket ? c.top : c.top), 0, -0.3, 0, el);   // manžeta
+    box(0.12, 0.14, 0.14, skin, 0, -0.39, 0, el);
+    if (c.pose === 'hips') {
+      sh.rotation.z = s * 0.55; el.rotation.z = s * -1.25; el.rotation.x = -0.15;
+    } else { sh.rotation.z = s * -0.06; el.rotation.x = -0.12; }
+    arms.push({ sh, el, base: sh.rotation.clone() });
+  }
+  root.userData = { legs, arms, torso, head, pose: c.pose };
+  return root;
+}
+
+// ---------- scéna ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1c1f26);
+const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 50); cam.position.set(0, 1.1, 5.2);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(2, 4, 3); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshLambertMaterial({ color: 0x2b303b }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = 0.075 - 0.075; scene.add(floor);
+
+const npcs = CONFIGS.map(buildNPC);
+npcs.forEach(n => { n.position.y = 0.0; n.visible = false; scene.add(n); });
+let cur = 0, walking = false, rotY = 0.4, t = 0;
+
+function triCount(o) { let n = 0; o.traverse(m => { if (m.isMesh) n += m.geometry.index.count / 3; }); return n; }
+function select(i) {
+  npcs[cur].visible = false; cur = i; npcs[cur].visible = true;
+  document.querySelectorAll('[data-n]').forEach(b => b.classList.toggle('on', +b.dataset.n === i));
+  document.getElementById('info').textContent = `${CONFIGS[i].name} · ${triCount(npcs[i])} trojuholníkov`;
+}
+select(0);
+document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => select(+b.dataset.n));
+document.getElementById('walk').onclick = e => { walking = !walking; e.target.classList.toggle('on', walking); };
+
+// otáčanie ťahom (myš aj dotyk)
+let drag = null;
+addEventListener('pointerdown', e => { if (e.target.closest('#ui')) return; drag = e.clientX; });
+addEventListener('pointerup', () => drag = null);
+addEventListener('pointermove', e => { if (drag != null) { rotY += (e.clientX - drag) * 0.01; drag = e.clientX; } });
+
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); cam.aspect = w / h; cam.position.z = w / h < 0.8 ? 7 : 5.2; cam.lookAt(0, 1.0, 0); cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+function animate(n, dt) {
+  const { legs, arms, torso, pose } = n.userData;
+  t += dt;
+  const breathe = Math.sin(t * 2) * 0.01;
+  torso.scale.y = 1 + breathe;
+  if (walking) {
+    const s = Math.sin(t * 6) * 0.5;
+    legs[0].rotation.x = s; legs[1].rotation.x = -s;
+    arms.forEach((a, i) => { if (pose !== 'hips') a.sh.rotation.x = (i ? 1 : -1) * s * 0.8; });
+    n.position.y = Math.abs(Math.sin(t * 6)) * 0.03;
+  } else {
+    legs.forEach(l => l.rotation.x *= 0.85);
+    arms.forEach(a => { a.sh.rotation.x *= 0.85; });
+    n.position.y *= 0.85;
+  }
+}
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  const n = npcs[cur]; n.rotation.y = rotY; animate(n, dt);
+  renderer.render(scene, cam);
+});
+
+// ---------- export GLB (do hry / Godot / Three) ----------
+document.getElementById('glb').onclick = () => {
+  const n = npcs[cur]; n.rotation.set(0, 0, 0);
+  new GLTFExporter().parse(n, buf => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([buf], { type: 'model/gltf-binary' }));
+    a.download = `npc_${CONFIGS[cur].name.toLowerCase()}.glb`; a.click();
+  }, console.error, { binary: true });
+};
+window.__ready = true;
+</script>
+</body>
+</html>
