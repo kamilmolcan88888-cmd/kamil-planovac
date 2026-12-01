@@ -71,8 +71,29 @@
   #bJump { right:max(124px,env(safe-area-inset-right)); bottom:100px; width:64px; height:64px; }
   #bRel { right:max(24px,env(safe-area-inset-right)); bottom:130px; width:56px; height:56px; }
   #bScore { top:8px; right:max(8px,env(safe-area-inset-right)); width:50px; height:34px; border-radius:8px; font-size:12px; }
+  .cls { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; }
+  .cls button { padding:8px 4px; border-radius:8px; border:1px solid #4b5e2f; background:#0c1409; color:#fff; font-size:13px; text-align:left; touch-action:manipulation; }
+  .cls button small { display:block; opacity:.7; font-size:10.5px; }
+  .cls button.sel { border-color:var(--acc); background:#2a2410; }
+  #deathCls { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); width:min(92vw,520px); display:none; z-index:12; }
+  #deathCls .cls { grid-template-columns:repeat(4,1fr); }
+  #scope { position:fixed; inset:0; display:none; pointer-events:none; background:radial-gradient(circle at center, transparent 0 30vh, #000 31vh); }
+  #scope::before,#scope::after { content:""; position:absolute; background:#000; }
+  #scope::before { left:50%; top:calc(50% - 30vh); width:1px; height:60vh; } #scope::after { top:50%; left:calc(50% - 30vh); height:1px; width:60vh; }
+  #vbox { top:44px; left:50%; transform:translateX(-50%); text-align:center; font-size:13px; display:none; }
+  #vbox .bar { width:160px; height:8px; margin:3px auto 0; background:rgba(0,0,0,.55); border-radius:4px; overflow:hidden; }
+  #vbox .bar div { height:100%; background:#e0b030; }
+  #prompt { bottom:70px; left:50%; transform:translateX(-50%); font-size:15px; font-weight:700; color:var(--acc); display:none; }
+  #bEnter { right:max(22px,env(safe-area-inset-right)); bottom:205px; width:72px; height:72px; background:rgba(80,200,80,.25); border-color:#7f7; display:none; }
+  #bSeat { right:max(110px,env(safe-area-inset-right)); bottom:205px; width:56px; height:56px; display:none; font-size:11px; }
+  #bGren { right:max(200px,env(safe-area-inset-right)); bottom:30px; width:62px; height:62px; }
+  #bSwap { right:max(200px,env(safe-area-inset-right)); bottom:100px; width:56px; height:56px; font-size:11px; }
+  #bZoom { right:max(24px,env(safe-area-inset-right)); bottom:290px; width:56px; height:56px; display:none; font-size:12px; }
+  #bUp { left:max(24px,env(safe-area-inset-left)); bottom:170px; width:60px; height:60px; display:none; }
+  #bDown { left:max(24px,env(safe-area-inset-left)); bottom:100px; width:60px; height:60px; display:none; }
+  #nades { font-size:13px; opacity:.9; }
 </style>
-<script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js"}}</script>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/":"/vendor/three-addons/"}}</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -83,9 +104,13 @@
 <div id="cross" class="hud"></div>
 <div id="hitm" class="hud"></div>
 <div id="dmg" class="hud"></div>
-<div id="vitals" class="hud"><div><div id="hpbar"><div id="hpfill"></div></div><div id="teamlbl" style="font-size:12px;margin-top:2px"></div></div><div id="ammo">30<small> / 30</small></div></div>
+<div id="vitals" class="hud"><div><div id="hpbar"><div id="hpfill"></div></div><div id="teamlbl" style="font-size:12px;margin-top:2px"></div></div><div><div id="ammo">30<small> / 30</small></div><div id="nades"></div></div></div>
 <div id="msg" class="hud"></div>
 <div id="killmsg" class="hud"></div>
+<div id="scope"></div>
+<div id="vbox" class="hud"></div>
+<div id="prompt" class="hud"></div>
+<div id="deathCls" class="ui"><div class="cls" id="deathClsBtns"></div></div>
 <div id="score"><div class="box" id="scoreBox"></div></div>
 
 <div id="touch">
@@ -95,14 +120,22 @@
   <div class="tb" id="bJump" data-btn="jump">SKOK</div>
   <div class="tb" id="bRel" data-btn="reload">NABIŤ</div>
   <div class="tb" id="bScore" data-btn="score">SKÓRE</div>
+  <div class="tb" id="bGren" data-btn="gren">GRANÁT</div>
+  <div class="tb" id="bSwap" data-btn="swap">ZBRAŇ</div>
+  <div class="tb" id="bEnter" data-btn="enter">NASTÚP</div>
+  <div class="tb" id="bSeat" data-btn="seat">SEDADLO</div>
+  <div class="tb" id="bZoom" data-btn="zoom">ZOOM</div>
+  <div class="tb" id="bUp" data-btn="up">▲</div>
+  <div class="tb" id="bDown" data-btn="down">▼</div>
 </div>
 
 <div id="menu"><div class="card">
   <h1>VIETNAM STRIKE</h1>
   <p>Multiplayer FPS · USA vs. NVA · Conquest 3 bodov · boti dopĺňajú tímy</p>
   <input type="text" id="name" maxlength="14" placeholder="Tvoja prezývka" autocomplete="off">
+  <div class="cls" id="clsBtns"></div>
   <label>Citlivosť otáčania <input type="range" id="sens" min="3" max="20" value="9"></label>
-  <button id="play">HRAŤ</button>
+  <button id="play" disabled>Načítavam modely…</button>
   <div id="status"></div>
   <p id="help"></p>
 </div></div>

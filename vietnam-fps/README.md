@@ -18,15 +18,24 @@ docker run -d --restart unless-stopped -p 3000:3000 -e BOTS_PER_TEAM=5 vietnam-s
 ```
 `BOTS_PER_TEAM` = počet botov na tím (human hráči ich postupne nahrádzajú; 0 = bez botov).
 
+## Novinky: zbrane, triedy, vozidlá
+- **4 triedy** (výber v menu aj po smrti): Útočník (M16 / AK-47), Odstrelovač (zoom), Ženista (brokovnica), Podpora (samopal) + pištoľ a 2 granáty.
+- **Reálne 3D modely zbraní** (Quaternius, CC0) a tank (CC0) – pozri `CREDITS.md`.
+- **Vozidlá s viacerými sedadlami**: Jeep M151 (4 miesta + guľomet), vrtuľník UH-1 (6 miest, 3 guľomety), tank (kanón + guľomet + 2 jazdci na korbe). Prvý nastúpený je vodič, ďalší sadajú ako posádka (SEDADLO prepína miesto).
+- Vozidlá sa dajú ničiť (guľomety, granáty, kanón), po 30 s sa obnovia na základni; prázdne sa po minúte vrátia.
+
 ## Ovládanie
-- Mobil: ľavý palec = pohyb (plná výchylka = šprint), pravý = obzeranie, červená PAĽBA (prst môžeš ťahať a mieriť), SKOK, NABIŤ, SKÓRE.
-- PC: WASD, myš (klik do hry), ĽTM paľba, Medzerník, Shift, R, Tab.
+- Mobil: ľavý palec = pohyb (plná výchylka = šprint), pravý = obzeranie, červená PAĽBA (prst môžeš ťahať a mieriť), SKOK, NABIŤ, GRANÁT, ZBRAŇ (puška/pištoľ), ZOOM, NASTÚP/VYSTÚP, SEDADLO, ▲▼ (vrtuľník), SKÓRE.
+- PC: WASD, myš (klik do hry), ĽTM paľba, PTM zoom, Medzerník skok/stúpanie, Shift, R, G granát, 1/2 zbraň, F nastúpiť/vystúpiť, V sedadlo, C klesať, Tab.
+- Vo vozidle: WASD / ľavý palec riadi, myš/pravý palec otáča kameru (veža tanku a vrtuľník sledujú smer pohľadu).
 
 ## Architektúra
 - `server.mjs` – HTTP + WebSocket, 20 Hz tick, hitscan zásahy na serveri (hlava ×1.8), boti, capture bodov, tikety, kolá.
 - `shared/map.js` – deterministická mapa (terén, stromy, budovy, kolízie, lúč) – rovnaký kód na serveri aj klientovi.
 - `public/` – klient (Three.js), dotykové ovládanie, HUD, minimapa, zvuky (WebAudio).
-- `test/bot-client.mjs` – sieťový test (`PORT=3000 npm test`).
+- `shared/defs.js` – zbrane, triedy, vozidlá a sedadlá (server aj klient).
+- `public/models.js` – načítanie modelov zbraní/tanku a procedurálny jeep + vrtuľník.
+- `test/` – sieťové testy (`bot-client.mjs`, `vehicle-test.mjs`).
 
 ## Nápady na rozšírenie
-vozidlá (vrtuľník/džíp), granáty, lag compensation, viac zbraní/tried, ďalšie mapy, účty a rebríček, lobby/izby.
+boti vo vozidlách, lag compensation, nasadzovanie opravárskych/zdravotných nástrojov, ďalšie mapy, účty a rebríček, lobby/izby, vlastné GLB modely jeepu a vrtuľníka.

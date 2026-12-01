@@ -132,7 +132,7 @@ function addBox(x, z, hx, hz, h, kind) {
 
 // Vytlačí kruh (x,z,r) z stromov a budov. Vráti zdieľaný objekt {x,z}.
 const out = { x: 0, z: 0 };
-export function collide(x, z, r) {
+export function collide(x, z, r, noTrees) {
   for (let it = 0; it < 2; it++) {
     const ci = cellOf(x), cj = cellOf(z);
     for (let i = ci - 1; i <= ci + 1; i++) {
@@ -142,6 +142,7 @@ export function collide(x, z, r) {
         for (let n = 0; n < cell.length; n++) {
           const o = cell[n];
           if (o.hx === undefined) {
+            if (noTrees) continue;
             const dx = x - o.x, dz = z - o.z, rr = r + o.r;
             const d2 = dx * dx + dz * dz;
             if (d2 < rr * rr) {
