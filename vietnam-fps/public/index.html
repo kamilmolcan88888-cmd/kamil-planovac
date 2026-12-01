@@ -5,22 +5,34 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vietnam Strike">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-192.png">
 <meta name="theme-color" content="#1b2a14">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Vietnam Strike</title>
 <style>
   :root { --acc:#ffb020; --us:#4da3ff; --nva:#ff5a4d; --tbs:1; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; touch-action:none; }
-  html,body { margin:0; height:100%; overflow:hidden; background:#101a0c; color:#fff; font-family:system-ui,"Segoe UI",Roboto,sans-serif; }
-  canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; }
-  .hud { position:fixed; pointer-events:none; text-shadow:0 1px 3px #000; }
+  :root { --sa-t:env(safe-area-inset-top,0px); --sa-r:env(safe-area-inset-right,0px); --sa-b:env(safe-area-inset-bottom,0px); --sa-l:env(safe-area-inset-left,0px); }
+  html,body { margin:0; width:100%; height:100%; height:100dvh; overflow:hidden; overscroll-behavior:none; background:#101a0c; color:#fff; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-text-size-adjust:100%; text-size-adjust:100%; -webkit-touch-callout:none; -webkit-font-smoothing:antialiased; }
+  body { position:fixed; inset:0; }
+  #safe { position:fixed; inset:var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); pointer-events:none; z-index:5; }
+  #safe .tb { pointer-events:auto; }
+  #safe #deathCls { pointer-events:auto; }
+  canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; outline:none; }
+  .hud { position:absolute; pointer-events:none; text-shadow:0 1px 3px #000; }
+  canvas#fhud, #dmg { position:fixed; }
   [hidden] { display:none !important; }
   body:not(.playing) .hud, body:not(.playing) #touch, body:not(.playing) #scope, body:not(.playing) #deathCls, body:not(.playing) #score { display:none !important; }
 
   /* ---------- menu ---------- */
-  #menu { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(8,16,6,.5); z-index:20; touch-action:pan-y; }
+  #menu { position:fixed; inset:0; padding:var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); display:flex; align-items:center; justify-content:center; background:rgba(8,16,6,.5); z-index:20; touch-action:pan-y; }
   #menu.pause { background:rgba(8,16,6,.78); }
-  .card { width:min(94vw,470px); max-height:96vh; overflow:auto; padding:16px 20px; background:rgba(16,26,12,.9); border:1px solid #4b5e2f; border-radius:14px; text-align:center; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
+  .card, .card * { touch-action:pan-y; } .card button, .card .mapc { touch-action:manipulation; } .card input[type=range] { touch-action:pan-y; }
+  .card { width:min(94vw,470px); max-height:calc(100vh - var(--sa-t) - var(--sa-b) - 12px); max-height:calc(100dvh - var(--sa-t) - var(--sa-b) - 12px); overflow:auto; padding:16px 20px; background:rgba(16,26,12,.9); border:1px solid #4b5e2f; border-radius:14px; text-align:center; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
   .card.wide { width:min(94vw,560px); }
   .card h1 { margin:0 0 2px; font-size:32px; letter-spacing:3px; color:var(--acc); }
   .card h2 { margin:0 0 10px; font-size:20px; color:var(--acc); letter-spacing:1px; }
@@ -100,7 +112,7 @@
   #score table { width:100%; border-collapse:collapse; } #score td,#score th { padding:2px 6px; text-align:left; }
   #score .us td:first-child { color:var(--us); } #score .nva td:first-child { color:var(--nva); }
   #score tr.me { background:rgba(255,255,255,.15); }
-  #deathCls { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); width:min(92vw,520px); display:none; z-index:12; }
+  #deathCls { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); width:min(92vw,520px); display:none; z-index:12; }
   #deathCls .cls { grid-template-columns:repeat(4,1fr); }
   #scope { position:fixed; inset:0; display:none; pointer-events:none; background:radial-gradient(circle at center, transparent 0 30vh, #000 31vh); }
   #scope::before,#scope::after { content:""; position:absolute; background:#000; }
@@ -113,26 +125,40 @@
   /* ---------- dotykové ovládanie ---------- */
   #touch { display:none; }
   body.touch #touch { display:block; }
-  #joyBase { position:fixed; width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%; border:2px solid rgba(255,255,255,.35); background:rgba(255,255,255,.08); display:none; pointer-events:none; }
+  #joyBase { position:fixed; z-index:6; width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%; border:2px solid rgba(255,255,255,.35); background:rgba(255,255,255,.08); display:none; pointer-events:none; }
   #joyKnob { position:absolute; width:50px; height:50px; left:35px; top:35px; border-radius:50%; background:rgba(255,255,255,.4); }
-  .tb { position:fixed; border-radius:50%; background:rgba(255,255,255,.14); border:2px solid rgba(255,255,255,.5); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; color:#fff; text-shadow:0 1px 3px #000; transform:scale(var(--tbs)); }
+  .tb { position:absolute; border-radius:50%; background:rgba(255,255,255,.14); border:2px solid rgba(255,255,255,.5); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; color:#fff; text-shadow:0 1px 3px #000; transform:scale(var(--tbs)); }
   .tb.on { background:rgba(255,176,32,.5); }
-  #bFire { right:max(18px,env(safe-area-inset-right)); bottom:22px; width:96px; height:96px; font-size:15px; background:rgba(255,80,40,.25); border-color:#ff7a50; }
+  #bFire { right:18px; bottom:22px; width:96px; height:96px; font-size:15px; background:rgba(255,80,40,.25); border-color:#ff7a50; }
   #bFire2 { left:max(150px,18vw); bottom:30px; width:70px; height:70px; font-size:12px; background:rgba(255,80,40,.2); border-color:#ff7a50; }
-  #bJump { right:max(124px,env(safe-area-inset-right)); bottom:100px; width:64px; height:64px; }
-  #bRel { right:max(24px,env(safe-area-inset-right)); bottom:130px; width:56px; height:56px; }
-  #bScore { top:8px; right:max(8px,env(safe-area-inset-right)); width:50px; height:34px; border-radius:8px; font-size:12px; }
-  #bPause { top:8px; right:max(66px,env(safe-area-inset-right)); width:50px; height:34px; border-radius:8px; font-size:16px; }
-  #bGren { right:max(200px,env(safe-area-inset-right)); bottom:30px; width:62px; height:62px; }
-  #bSwap { right:max(200px,env(safe-area-inset-right)); bottom:100px; width:56px; height:56px; font-size:11px; }
-  #bEnter { right:max(22px,env(safe-area-inset-right)); bottom:205px; width:72px; height:72px; background:rgba(80,200,80,.25); border-color:#7f7; display:none; }
-  #bRed { right:max(110px,env(safe-area-inset-right)); bottom:275px; width:56px; height:56px; display:none; font-size:12px; }
-  #bRocket { right:max(200px,env(safe-area-inset-right)); bottom:170px; width:62px; height:62px; display:none; font-size:11px; }
-  #bBoost { right:max(124px,env(safe-area-inset-right)); bottom:170px; width:62px; height:62px; display:none; font-size:11px; background:rgba(255,140,40,.25); border-color:#ffa050; }
-  #bSeat { right:max(110px,env(safe-area-inset-right)); bottom:205px; width:56px; height:56px; display:none; font-size:11px; }
-  #bZoom { right:max(24px,env(safe-area-inset-right)); bottom:290px; width:56px; height:56px; display:none; font-size:12px; }
-  #bUp { left:max(24px,env(safe-area-inset-left)); bottom:170px; width:60px; height:60px; display:none; }
-  #bDown { left:max(24px,env(safe-area-inset-left)); bottom:100px; width:60px; height:60px; display:none; }
+  #bJump { right:124px; bottom:100px; width:64px; height:64px; }
+  #bRel { right:24px; bottom:130px; width:56px; height:56px; }
+  #bScore { top:8px; right:8px; width:50px; height:34px; border-radius:8px; font-size:12px; }
+  #bPause { top:8px; right:66px; width:50px; height:34px; border-radius:8px; font-size:16px; }
+  #bGren { right:200px; bottom:30px; width:62px; height:62px; }
+  #bSwap { right:200px; bottom:100px; width:56px; height:56px; font-size:11px; }
+  #bEnter { right:22px; bottom:205px; width:72px; height:72px; background:rgba(80,200,80,.25); border-color:#7f7; display:none; }
+  #bRed { right:110px; bottom:275px; width:56px; height:56px; display:none; font-size:12px; }
+  #bRocket { right:200px; bottom:170px; width:62px; height:62px; display:none; font-size:11px; }
+  #bBoost { right:124px; bottom:170px; width:62px; height:62px; display:none; font-size:11px; background:rgba(255,140,40,.25); border-color:#ffa050; }
+  #bSeat { right:110px; bottom:205px; width:56px; height:56px; display:none; font-size:11px; }
+  #bZoom { right:24px; bottom:290px; width:56px; height:56px; display:none; font-size:12px; }
+  #bUp { left:24px; bottom:170px; width:60px; height:60px; display:none; }
+  #bDown { left:24px; bottom:100px; width:60px; height:60px; display:none; }
+  /* na dotykových zariadeniach sú životy a náboje pod minimapou, aby neprekážali tlačidlám */
+  body.touch #vitals { left:6px; top:132px; bottom:auto; transform:none; flex-direction:column; align-items:flex-start; gap:3px; }
+  body.touch #hpbar { width:120px; height:11px; } body.touch #ammo { font-size:20px; white-space:nowrap; } body.touch #ammo small { font-size:11px; }
+  body.touch #fps { top:228px; } body.touch #caps { bottom:8px; } body.touch #prompt { display:none !important; }
+  body.layoutedit #touch { display:block !important; }
+  body.layoutedit #safe { z-index:30; }
+  body.layoutedit .tb { display:flex !important; pointer-events:auto; touch-action:none; outline:2px dashed rgba(255,255,255,.35); }
+  body.layoutedit .tb.sel { outline:3px solid #7fd6ff; background:rgba(127,214,255,.25); }
+  body.layoutedit .hud:not(#layoutHint) { display:none !important; }
+  #layoutBar { position:absolute; top:6px; left:50%; transform:translateX(-50%); display:none; gap:6px; pointer-events:auto; z-index:40; align-items:center; background:rgba(0,0,0,.7); padding:6px 8px; border-radius:10px; font-size:13px; }
+  body.layoutedit #layoutBar { display:flex; }
+  #layoutBar button { padding:9px 12px; border-radius:8px; border:1px solid #4b5e2f; background:#26361a; color:#fff; font-size:15px; font-weight:800; touch-action:manipulation; }
+  #layoutBar button.main { background:var(--acc); color:#1b1200; border:0; }
+  #fatal { position:fixed; inset:0; z-index:99; display:none; align-items:center; justify-content:center; text-align:center; padding:24px; background:#101a0c; font-size:16px; line-height:1.5; }
 </style>
 <script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js","three/addons/":"/vendor/three-addons/"}}</script>
 </head>
@@ -140,6 +166,11 @@
 <canvas id="c"></canvas>
 
 <canvas id="fhud" class="hud" style="inset:0;width:100%;height:100%;display:none"></canvas>
+<div id="dmg" class="hud"></div>
+<div id="scope"></div>
+<div id="score"><div class="box" id="scoreBox"></div></div>
+<div id="joyBase"><div id="joyKnob"></div></div>
+<div id="safe">
 <canvas id="mini" class="hud" width="120" height="120"></canvas>
 <div id="tickets" class="hud"><div class="t us" id="tkUS">150</div><div id="pts"><div class="p">A</div><div class="p">B</div><div class="p">C</div></div><div class="t nva" id="tkNVA">150</div></div>
 <div id="roomCode" class="hud"></div>
@@ -147,19 +178,15 @@
 <div id="fps" class="hud"></div>
 <div id="cross" class="hud"></div>
 <div id="hitm" class="hud"></div>
-<div id="dmg" class="hud"></div>
 <div id="vitals" class="hud"><div><div id="hpbar"><div id="hpfill"></div></div><div id="teamlbl" style="font-size:12px;margin-top:2px"></div></div><div><div id="ammo">30<small> / 30</small></div><div id="nades"></div></div></div>
 <div id="msg" class="hud"></div>
 <div id="killmsg" class="hud"></div>
 <div id="caps" class="hud"></div>
-<div id="scope"></div>
 <div id="vbox" class="hud"></div>
 <div id="prompt" class="hud"></div>
 <div id="deathCls" class="ui"><div class="cls" id="deathClsBtns"></div></div>
-<div id="score"><div class="box" id="scoreBox"></div></div>
 
 <div id="touch">
-  <div id="joyBase"><div id="joyKnob"></div></div>
   <div class="tb" id="bFire" data-btn="fire">PAĽBA</div>
   <div class="tb" id="bFire2" data-btn="fire">PAĽBA</div>
   <div class="tb" id="bJump" data-btn="jump">SKOK</div>
@@ -178,6 +205,9 @@
   <div class="tb" id="bDown" data-btn="down">▼</div>
 </div>
 
+<div id="layoutBar"><span>Ťahaj tlačidlá · vyber a mení veľkosť:</span><button id="lyMinus">−</button><button id="lyPlus">+</button><button id="lyReset">Obnoviť</button><button id="lyDone" class="main">Hotovo</button></div>
+</div>
+<div id="fatal"></div>
 <!-- ======================= MENU ======================= -->
 <div id="menu">
   <div class="card" id="scr-main" data-screen>
@@ -244,6 +274,8 @@
     </div>
     <div data-panel="video" hidden>
       <div class="row"><label>Kvalita grafiky</label><select data-set="quality"><option value="low">Nízka (rýchla)</option><option value="medium">Stredná</option><option value="high">Vysoká</option></select></div>
+      <div class="row"><label>Automatická kvalita (podľa FPS)</label><input type="checkbox" data-set="autoQuality"></div>
+      <div class="row"><label>Limit FPS (šetrí batériu)</label><select data-set="fpsCap"><option value="30">30</option><option value="45">45</option><option value="60">60</option><option value="0">Bez limitu</option></select></div>
       <div class="row"><label>Zorné pole (FOV)</label><input type="range" data-set="fov" min="60" max="100"><span class="val"></span></div>
       <div class="row"><label>Kroviny a tráva</label><input type="checkbox" data-set="bushes"></div>
       <div class="row"><label>Zobraziť FPS</label><input type="checkbox" data-set="showFps"></div>
@@ -254,6 +286,7 @@
       <div class="row"><label>Asistent letu (stabilizácia, štart)</label><input type="checkbox" data-set="flightAssist"></div>
       <div class="row"><label>Citlivosť riadenia lietadla</label><input type="range" data-set="jetSens" min="1" max="12"><span class="val"></span></div>
       <div class="row"><label>Invertovať os Y</label><input type="checkbox" data-set="invertY"></div>
+      <button class="mbtn small" id="bLayout">UPRAVIŤ ROZLOŽENIE TLAČIDIEL (presun / veľkosť)</button>
       <div class="row"><label>Veľkosť dotykových tlačidiel</label><input type="range" data-set="btnScale" min="70" max="140" step="5"><span class="val"></span></div>
       <div class="row"><label>Citlivosť páčok ovládača</label><input type="range" data-set="gpSens" min="1" max="12"><span class="val"></span></div>
       <div class="row"><label>Mŕtva zóna páčok (%)</label><input type="range" data-set="gpDead" min="0" max="35"><span class="val"></span></div>

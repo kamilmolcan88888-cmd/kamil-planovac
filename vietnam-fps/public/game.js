@@ -2,13 +2,18 @@ import * as THREE from 'three';
 import { createMapById } from '/shared/map.js';
 import { WEAPONS, CLASSES, VEHICLES, BOMB, ROCKET, seatWorld } from '/shared/defs.js';
 import * as Mo from '/models.js';
-import { settings, onSettings } from '/settings.js';
+import { settings, onSettings, setSetting } from '/settings.js';
 import { pad, pollPad, rumble } from '/pad.js';
+import { store, enterFullscreen, fsSupported } from '/storage.js';
 import { ui, showMenu, hideMenu, setStatus, setBusy, setReady, setPauseInfo, buildCls, navUpdate } from '/ui.js';
 
 let M = createMapById('jungle');
 const $ = (id) => document.getElementById(id);
-const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+// ladenie bezpečných zón: ?safe=47,0,34,0 (hore,vpravo,dole,vľavo v px)
+try { const q = new URLSearchParams(location.search).get('safe'); if (q) { const [t, r, b, l] = q.split(',').map(Number); const R = document.documentElement.style; R.setProperty('--sa-t', (t || 0) + 'px'); R.setProperty('--sa-r', (r || 0) + 'px'); R.setProperty('--sa-b', (b || 0) + 'px'); R.setProperty('--sa-l', (l || 0) + 'px'); } } catch { /* nič */ }
+const mq = (q) => { try { return window.matchMedia(q).matches; } catch { return false; } };
+const isTouch = mq('(pointer: coarse)') || (('ontouchstart' in window || navigator.maxTouchPoints > 0) && !mq('(hover: hover)')) || new URLSearchParams(location.search).get('touch') === '1';
+function showFatal(msg, reload) { const f = document.getElementById('fatal'); f.style.display = 'flex'; f.innerHTML = `<div>${msg}${reload ? '<br><br><button class="mbtn" onclick="location.reload()">Načítať znova</button>' : ''}</div>`; }
 document.body.classList.toggle('touch', isTouch);
 let TEAM_NAME = ['USA', 'NVA'];
 const TEAM_COL = ['#4da3ff', '#ff5a4d'];
@@ -18,24 +23,42 @@ let ws = null;
 buildCls($('deathClsBtns'), (i) => ws?.readyState === 1 && ws.send(JSON.stringify({ t: 'cls', cls: i })));
 
 // ============ Renderer / scéna ============
-const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
+let renderer;
+try {
+  const probe = document.createElement('canvas');
+  if (!(probe.getContext('webgl2') || window.WebGL2RenderingContext && probe.getContext('webgl2'))) throw new Error('webgl2');
+  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
+} catch (err) {
+  showFatal('Tento prehliadač nepodporuje WebGL 2, ktoré hra potrebuje.<br>Použi aktuálny Safari (iOS 15+), Chrome alebo Firefox.', true);
+  throw err;
+}
+$('c').addEventListener('webglcontextlost', (e) => { e.preventDefault(); showFatal('Grafika bola dočasne prerušená (pamäť alebo batéria). Obnovujem…', false); });
+$('c').addEventListener('webglcontextrestored', () => { document.getElementById('fatal').style.display = 'none'; resize(); });
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xa9b8a0);
 scene.fog = new THREE.FogExp2(0xa9b8a0, 0.0085);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 420);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
+let renderScale = 1;
+const vpSize = () => { const vv = window.visualViewport; return [Math.max(2, Math.round(vv?.width || window.innerWidth)), Math.max(2, Math.round(vv?.height || window.innerHeight))]; };
 function resize() {
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const [w, h] = vpSize();
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
 function applyQuality() {
   const cap = { low: 0.75, medium: isTouch ? 1.1 : 1.5, high: isTouch ? 1.6 : 2 }[settings.quality] || 1;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+  renderer.setPixelRatio(Math.max(0.4, Math.min(window.devicePixelRatio || 1, cap) * renderScale));
   resize();
 }
-window.addEventListener('resize', resize);
+const resizeSoon = () => { resize(); setTimeout(resize, 150); setTimeout(resize, 600); };   // iOS mení rozmery s oneskorením
+window.addEventListener('resize', resizeSoon);
+window.addEventListener('orientationchange', resizeSoon);
+window.visualViewport?.addEventListener('resize', resize);
+try { screen.orientation?.addEventListener?.('change', resizeSoon); } catch { /* staršie prehliadače */ }
+document.addEventListener('fullscreenchange', resizeSoon); document.addEventListener('webkitfullscreenchange', resizeSoon);
 const hemi = new THREE.HemisphereLight(0xdfeaff, 0x44552a, 0.85);
 const sun = new THREE.DirectionalLight(0xfff0cc, 1.0);
 sun.position.set(80, 120, 40);
@@ -208,7 +231,7 @@ function applyVegVisibility() { if (bushMesh) bushMesh.visible = settings.bushes
 let sens = 0.005;
 function applySettings(k) {
   sens = 0.0011 * settings.sens * (isTouch ? 1 : 0.5);
-  if (!k || k === 'quality') applyQuality();
+  if (!k || k === 'quality' || k === 'autoQuality') { if (!settings.autoQuality) renderScale = 1; applyQuality(); }
   if (!k || k === 'bushes' || k === 'quality') applyVegVisibility();
   if (master) master.gain.value = settings.master / 100;
 }
@@ -294,9 +317,10 @@ function buildViewGun() {
 }
 
 // ============ Zvuk ============
+for (const ev of ['pointerdown', 'touchend', 'keydown', 'click']) document.addEventListener(ev, () => initAudio(), { passive: true });
 let actx = null, noiseBuf = null, engine = null, master = null;
 function initAudio() {
-  if (actx) { actx.resume?.(); return; }
+  if (actx) { if (actx.state !== 'running') actx.resume?.(); return; }
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
     master = actx.createGain(); master.gain.value = settings.master / 100; master.connect(actx.destination);
@@ -948,9 +972,7 @@ function onMsg(m) {
       $('roomCode').textContent = `Kód hry: ${m.code}${isTouch ? '' : ' · klikni do hry (myš)'}`;
       me.id = m.id; me.team = m.team; mode = 'play'; paused = false; leaving = false;
       hideMenu(); document.body.classList.add('playing');
-      if (isTouch && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
-      }
+      if (isTouch && fsSupported()) enterFullscreen();
       break;
     case 'roster':
       roster.clear();
@@ -1096,52 +1118,112 @@ function action(a) {
 
 const touches = new Map();
 const joyBase = $('joyBase'), joyKnob = $('joyKnob');
-document.addEventListener('touchstart', (e) => {
-  if (mode !== 'play' || paused) return;
-  if ([...e.changedTouches].some((t) => t.target.closest?.('.ui'))) return;
+const isTouchPtr = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
+let layoutEdit = false;
+function releaseAllInputs() {
+  touches.clear(); input.mx = input.my = 0; input.sprint = false; input.fire = false; input.fireEdge = false; input.up = input.down = false; input.brake = false; input.boost = false;
+  joyBase.style.display = 'none'; joyKnob.style.transform = ''; document.querySelectorAll('.tb.on').forEach((n) => n.classList.remove('on'));
+}
+document.addEventListener('pointerdown', (e) => {
+  if (layoutEdit) { layoutDown(e); return; }
+  if (!isTouchPtr(e) || mode !== 'play' || paused) return;
+  if (e.target.closest?.('.ui')) return;
   e.preventDefault();
-  for (const t of e.changedTouches) {
-    const btn = t.target.closest?.('[data-btn]')?.dataset.btn;
-    if (btn === 'fire') { touches.set(t.identifier, { role: 'fire', x: t.clientX, y: t.clientY }); input.fire = true; input.fireEdge = true; t.target.closest('.tb').classList.add('on'); }
-    else if (btn === 'boost') { touches.set(t.identifier, { role: 'hold', k: 'boost' }); input.boost = true; }
-    else if (btn === 'up' || btn === 'down') { touches.set(t.identifier, { role: 'hold', k: btn }); input[btn] = true; }
-    else if (btn === 'jump') { if (me.seat) { touches.set(t.identifier, { role: 'hold', k: 'brake' }); input.brake = true; } else input.jump = true; }
-    else if (btn === 'reload') input.reload = true;
-    else if (btn === 'score') { scoreOn = !scoreOn; if (scoreOn) renderScore(); else $('score').style.display = 'none'; }
-    else if (btn) action(btn);
-    else if (t.clientX < window.innerWidth * 0.42) {
-      if ([...touches.values()].some((v) => v.role === 'move')) continue;
-      touches.set(t.identifier, { role: 'move', ox: t.clientX, oy: t.clientY });
-      joyBase.style.display = 'block'; joyBase.style.left = t.clientX + 'px'; joyBase.style.top = t.clientY + 'px';
-    } else touches.set(t.identifier, { role: 'look', x: t.clientX, y: t.clientY });
+  try { e.target.setPointerCapture?.(e.pointerId); } catch { /* nič */ }
+  const id = e.pointerId, x = e.clientX, y = e.clientY;
+  const btn = e.target.closest?.('[data-btn]')?.dataset.btn;
+  if (btn === 'fire') { touches.set(id, { role: 'fire', x, y }); input.fire = true; input.fireEdge = true; e.target.closest('.tb').classList.add('on'); }
+  else if (btn === 'boost') { touches.set(id, { role: 'hold', k: 'boost' }); input.boost = true; }
+  else if (btn === 'up' || btn === 'down') { touches.set(id, { role: 'hold', k: btn }); input[btn] = true; }
+  else if (btn === 'jump') { if (me.seat) { touches.set(id, { role: 'hold', k: 'brake' }); input.brake = true; } else input.jump = true; }
+  else if (btn === 'reload') input.reload = true;
+  else if (btn === 'score') { scoreOn = !scoreOn; if (scoreOn) renderScore(); else $('score').style.display = 'none'; }
+  else if (btn) action(btn);
+  else if (x < window.innerWidth * 0.42) {
+    if ([...touches.values()].some((v) => v.role === 'move')) return;
+    touches.set(id, { role: 'move', ox: x, oy: y });
+    joyBase.style.display = 'block'; joyBase.style.left = x + 'px'; joyBase.style.top = y + 'px';
+  } else touches.set(id, { role: 'look', x, y });
+}, { passive: false });
+document.addEventListener('pointermove', (e) => {
+  if (layoutEdit) { layoutMove(e); return; }
+  const st = touches.get(e.pointerId); if (!st || mode !== 'play' || paused) return;
+  e.preventDefault();
+  if (st.role === 'move') {
+    let dx = e.clientX - st.ox, dy = e.clientY - st.oy; const R = 55, len = Math.hypot(dx, dy);
+    if (len > R) { dx = (dx / len) * R; dy = (dy / len) * R; }
+    input.mx = dx / R; input.my = -dy / R; input.sprint = len > R * 0.95;
+    joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+  } else if (st.role === 'look' || st.role === 'fire') {
+    input.lookDX += e.clientX - st.x; input.lookDY += e.clientY - st.y; st.x = e.clientX; st.y = e.clientY;
   }
 }, { passive: false });
-document.addEventListener('touchmove', (e) => {
-  if (mode !== 'play' || paused) return;
-  if ([...e.changedTouches].some((t) => t.target.closest?.('.ui'))) return;
-  e.preventDefault();
-  for (const t of e.changedTouches) {
-    const s = touches.get(t.identifier); if (!s) continue;
-    if (s.role === 'move') {
-      let dx = t.clientX - s.ox, dy = t.clientY - s.oy; const R = 55, len = Math.hypot(dx, dy);
-      if (len > R) { dx = (dx / len) * R; dy = (dy / len) * R; }
-      input.mx = dx / R; input.my = -dy / R; input.sprint = len > R * 0.95;
-      joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
-    } else if (s.role === 'look' || s.role === 'fire') {
-      input.lookDX += t.clientX - s.x; input.lookDY += t.clientY - s.y; s.x = t.clientX; s.y = t.clientY;
-    }
+function endPointer(e) {
+  if (layoutEdit) { layoutUp(e); return; }
+  const st = touches.get(e.pointerId); if (!st) return;
+  if (st.role === 'move') { input.mx = input.my = 0; input.sprint = false; joyBase.style.display = 'none'; joyKnob.style.transform = ''; }
+  if (st.role === 'fire') { touches.delete(e.pointerId); input.fire = [...touches.values()].some((v) => v.role === 'fire'); document.querySelectorAll('.tb.on').forEach((n) => n.classList.remove('on')); }
+  if (st.role === 'hold') input[st.k] = false;
+  touches.delete(e.pointerId);
+}
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(ev, endPointer);
+// prerušenie (hovor, prepnutie aplikácie, systémové gesto): uvoľni všetko a na mobile pauza
+window.addEventListener('blur', releaseAllInputs);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAllInputs(); if (mode === 'play' && isTouch && !paused) togglePause(true); } else if (actx?.state === 'suspended') actx.resume?.(); });
+// bez scrollovania, gumovania a zoomu stránky počas hry (iOS Safari)
+document.addEventListener('touchmove', (e) => { if ((mode === 'play' || layoutEdit) && !e.target.closest?.('.card')) e.preventDefault(); }, { passive: false });
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault());
+
+// ============ Úprava rozloženia ovládacích prvkov (presun, veľkosť) ============
+const LAYOUT_IDS = ['bFire', 'bFire2', 'bJump', 'bRel', 'bScore', 'bPause', 'bGren', 'bSwap', 'bEnter', 'bSeat', 'bZoom', 'bUp', 'bDown', 'bRed', 'bRocket', 'bBoost'];
+function applyLayout() {
+  const L = settings.layout || {};
+  for (const id of LAYOUT_IDS) {
+    const el = $(id); if (!el) continue; const o = L[id];
+    if (o && Number.isFinite(o.x)) { el.style.left = o.x * 100 + '%'; el.style.top = o.y * 100 + '%'; el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.transform = `translate(-50%,-50%) scale(${(o.s || 1) * (settings.btnScale / 100)})`; }
+    else { el.style.left = el.style.top = el.style.right = el.style.bottom = ''; el.style.transform = ''; }
   }
-}, { passive: false });
-const endTouch = (e) => {
-  for (const t of e.changedTouches) {
-    const s = touches.get(t.identifier); if (!s) continue;
-    if (s.role === 'move') { input.mx = input.my = 0; input.sprint = false; joyBase.style.display = 'none'; joyKnob.style.transform = ''; }
-    if (s.role === 'fire') { input.fire = [...touches.entries()].some(([id, v]) => id !== t.identifier && v.role === 'fire'); document.querySelectorAll('.tb.on').forEach((n) => n.classList.remove('on')); }
-    if (s.role === 'hold') input[s.k] = false;
-    touches.delete(t.identifier);
+}
+let edSel = null, edLayout = {}, edDrag = null; const edPtrs = new Map();
+function startLayoutEdit() {
+  layoutEdit = true; releaseAllInputs(); hideMenu(); document.body.classList.add('layoutedit');
+  edLayout = JSON.parse(JSON.stringify(settings.layout || {})); edSel = null;
+  const sr = $('safe').getBoundingClientRect();
+  for (const id of LAYOUT_IDS) { // zafixuj aktuálne polohy
+    if (edLayout[id]) continue; const r = $(id).getBoundingClientRect();
+    edLayout[id] = { x: (r.left + r.width / 2 - sr.left) / sr.width, y: (r.top + r.height / 2 - sr.top) / sr.height, s: 1 };
   }
-};
-document.addEventListener('touchend', endTouch); document.addEventListener('touchcancel', endTouch);
+  settings.layout = edLayout; applyLayout();
+}
+function layoutDown(e) {
+  if (e.target.closest?.('#layoutBar')) return;
+  const el = e.target.closest?.('.tb'); if (!el) return;
+  e.preventDefault(); try { el.setPointerCapture?.(e.pointerId); } catch { /* nič */ }
+  document.querySelectorAll('.tb.sel').forEach((n) => n.classList.remove('sel')); el.classList.add('sel'); edSel = el.id;
+  edPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const sr = $('safe').getBoundingClientRect(), o = edLayout[el.id];
+  if (edPtrs.size === 1) edDrag = { id: el.id, offX: e.clientX - (sr.left + o.x * sr.width), offY: e.clientY - (sr.top + o.y * sr.height) };
+  else if (edPtrs.size === 2) { const [a, b] = [...edPtrs.values()]; edDrag = { id: el.id, pinch: Math.hypot(a.x - b.x, a.y - b.y), s0: o.s || 1 }; }
+}
+function layoutMove(e) {
+  if (!edPtrs.has(e.pointerId) || !edDrag) return; e.preventDefault();
+  edPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const o = edLayout[edDrag.id], sr = $('safe').getBoundingClientRect();
+  if (edDrag.pinch) { const [a, b] = [...edPtrs.values()]; if (b) o.s = Math.max(0.5, Math.min(2.2, edDrag.s0 * Math.hypot(a.x - b.x, a.y - b.y) / edDrag.pinch)); }
+  else { o.x = Math.max(0.03, Math.min(0.97, (e.clientX - edDrag.offX - sr.left) / sr.width)); o.y = Math.max(0.05, Math.min(0.95, (e.clientY - edDrag.offY - sr.top) / sr.height)); }
+  applyLayout();
+}
+function layoutUp(e) { edPtrs.delete(e.pointerId); if (edPtrs.size === 0) edDrag = null; else if (edPtrs.size === 1) { const el = $(edSel), sr = $('safe').getBoundingClientRect(), o = edLayout[edSel], pt = [...edPtrs.values()][0]; if (o) edDrag = { id: edSel, offX: pt.x - (sr.left + o.x * sr.width), offY: pt.y - (sr.top + o.y * sr.height) }; } }
+function endLayoutEdit(save) {
+  layoutEdit = false; document.body.classList.remove('layoutedit'); document.querySelectorAll('.tb.sel').forEach((n) => n.classList.remove('sel')); edPtrs.clear(); edDrag = null;
+  setSetting('layout', save ? edLayout : (settings.layout = {})); applyLayout();
+  showMenu(mode === 'play' ? 'pause' : 'main');
+}
+$('lyPlus').addEventListener('click', () => { if (edSel) { edLayout[edSel].s = Math.min(2.2, (edLayout[edSel].s || 1) + 0.1); applyLayout(); } });
+$('lyMinus').addEventListener('click', () => { if (edSel) { edLayout[edSel].s = Math.max(0.5, (edLayout[edSel].s || 1) - 0.1); applyLayout(); } });
+$('lyReset').addEventListener('click', () => { settings.layout = {}; edLayout = {}; applyLayout(); startLayoutEdit(); });
+$('lyDone').addEventListener('click', () => endLayoutEdit(true));
+ui.onLayoutEdit = startLayoutEdit;
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ============ Hráč ============
@@ -1385,7 +1467,7 @@ function updateCamera(dt) {
 
 // ============ HUD ============
 const mini = $('mini').getContext('2d');
-let hudT = 0;
+let hudT = 0, miniT = 0;
 function updateHud(dt) {
   const wp = W();
   $('hpfill').style.width = Math.max(0, me.hp) + '%';
@@ -1406,7 +1488,8 @@ function updateHud(dt) {
   $('dmg').style.opacity = Math.max(dmgA, me.alive && me.hp < 30 ? 0.35 + 0.15 * Math.sin(performance.now() / 150) : 0);
   hudT -= dt; if (hudT <= 0) { hudT = 0.12; updateButtons(); }
   if (scoreOn) renderScore();
-  drawMini(); drawFlightHud();
+  miniT -= dt; if (miniT <= 0) { miniT = 0.05; drawMini(); }
+  drawFlightHud();
 }
 // HUD stíhačky: umelý horizont, rebríček sklonu, stupnice, zameriavač dela, bod dopadu bomby
 const fh = $('fhud').getContext('2d'), _pv = new THREE.Vector3();
@@ -1497,11 +1580,21 @@ function handlePad() {
 }
 
 // ============ Hlavný cyklus ============
-let last = performance.now(), fpsAcc = 0, fpsN = 0;
+let last = performance.now(), fpsAcc = 0, fpsN = 0, qAcc = 0, qN = 0, qHigh = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  const cap = mode === 'play' ? Number(settings.fpsCap) : 30;      // v menu stačí 30 FPS (batéria)
+  if (cap && now - last < 1000 / cap - 2) return;
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  pollPad(settings.gpDead);
+  if (settings.autoQuality && mode === 'play' && !paused) {       // dynamické rozlíšenie podľa FPS
+    qAcc += dt; qN++;
+    if (qAcc > 1.5) {
+      const fps = qN / qAcc; qAcc = 0; qN = 0;
+      if (fps < 38 && renderScale > 0.55) { renderScale = Math.max(0.55, renderScale - 0.12); qHigh = 0; applyQuality(); }
+      else if (fps > (cap || 60) * 0.95 && renderScale < 1) { qHigh += 1.5; if (qHigh > 7) { renderScale = Math.min(1, renderScale + 0.08); qHigh = 0; applyQuality(); } } else qHigh = 0;
+    }
+  }
+  pollPad(settings.gpDead);  pollPad(settings.gpDead);
   pausedAtFrameStart = paused;
   if (ui.visible) navUpdate(dt);
   if (mode === 'play') {
@@ -1514,9 +1607,10 @@ function frame(now) {
   if (settings.showFps) { fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { $('fps').textContent = `${Math.round(fpsN / fpsAcc)} FPS`; fpsAcc = 0; fpsN = 0; } }
 }
 loadMap('jungle');
-onSettings(applySettings); applySettings();
+onSettings((k, v) => { if (k === 'layout' || k === 'btnScale') applyLayout(); applySettings(k); });
+applySettings(); applyLayout();
 showMenu('main');
 requestAnimationFrame(frame);
 const ready = () => setReady(true);
 Promise.all([Mo.loadGuns(), Mo.loadTank()]).then(ready).catch(ready);
-window.__vs = { killWall, handleImps, addHole, killRoof, setCam: (c) => { camOverride = c; }, me, remotes, vehs, get M() { return M; }, action, loadMap, get paused() { return paused; }, togglePause };
+window.__vs = { input, settings, killWall, handleImps, addHole, killRoof, setCam: (c) => { camOverride = c; }, me, remotes, vehs, get M() { return M; }, action, loadMap, get paused() { return paused; }, togglePause };

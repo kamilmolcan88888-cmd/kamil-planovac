@@ -51,6 +51,15 @@ Počet botov sa volí pri vytváraní hry (0–8 na tím; ľudia ich postupne na
   - **Pristátie a dopĺňanie:** rozbeh ~40 m/s, pod ~30 m/s prepadne. Tvrdé pristátie ho zničí. Po státí 3 s na zemi pri základni sa doplní munícia a trochu opraví trup.
 - **Vrtuľník:** rotor sa rozbieha ~4 s, Medzerník/C alebo ▲▼ = stúpanie/klesanie (bez vstupu visí na mieste), W/S a A/D = náklon (pohyb), myš / pravá páčka / Q-E = otáčanie.
 
+## Kompatibilita prehliadačov a mobilov
+- **Dotyk:** Pointer Events (viac prstov naraz, zachytenie ukazovateľa, `pointercancel`), bez závislosti na jednom prehliadači. Prerušené dotyky, strata fokusu a prepnutie aplikácie uvoľnia všetky vstupy; na mobile sa hra pri odchode z karty pozastaví.
+- **Úprava ovládania:** Nastavenia → Ovládanie → *Upraviť rozloženie tlačidiel* – ťahaním presun, tlačidlami +/− alebo dvoma prstami zmena veľkosti, uloží sa.
+- **iPhone:** bezpečné zóny (`env(safe-area-inset-*)`, Dynamic Island, home indikátor), `100dvh`, zákaz gumovania/zoomu stránky, odomknutie zvuku prvým dotykom. iPhone Safari nepodporuje celú obrazovku pre web – použi *Zdieľať → Pridať na plochu* (spustí sa bez líšt).
+- **Výkon:** limit FPS (30/45/60), automatické znižovanie rozlíšenia pri poklese FPS, v menu 30 FPS, minimapa 20 Hz.
+- **Odolnosť:** kontrola WebGL 2 s hlásením, obnova po strate grafického kontextu, úložisko so zálohou v pamäti (súkromný režim Safari), kopírovanie kódu aj bez Clipboard API, celá obrazovka s `webkit` predponou.
+- Hra je navrhnutá **na šírku**; na výšku zobrazí výzvu na otočenie.
+- `?safe=hore,vpravo,dole,vľavo` (px) simuluje bezpečné zóny, `?touch=1` vynúti dotykové ovládanie (ladenie na PC).
+
 ## Mapy
 - **Normandia (vylodenie):** more, pláž s protitankovými ježkami, betónový múr, útesy so zárezmi, bunkre, kamenná dedina, kostol a živé ploty. Tímy: Spojenci proti Nemecku. Bez lietadiel.
 - **Paríž – obliehanie (vymyslená):** Eiffelova veža v strede obrany, Seina s mostami, mesto s poschodovými budovami, ruiny, barikády. Tímy: Obrancovia proti Obliehateľom.

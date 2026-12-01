@@ -1,12 +1,13 @@
 // Menu: hlavné menu, multiplayer (vytvoriť / pripojiť kódom), nastavenia, pauza + ovládanie menu ovládačom.
 import { settings, setSetting, onSettings } from '/settings.js';
 import { pad } from '/pad.js';
+import { store, copyText, fsSupported, enterFullscreen, exitFullscreen, isFullscreen } from '/storage.js';
 import { CLASSES } from '/shared/defs.js';
 
 const $ = (id) => document.getElementById(id);
 export const ui = {
-  cls: Number(localStorage.getItem('vs_cls') || 0), map: 'jungle',
-  onCreate: null, onJoin: null, onResume: null, onLeave: null, onFullscreen: null,
+  cls: Number(store.get('vs_cls', 0)) || 0, map: 'jungle',
+  onCreate: null, onJoin: null, onLayoutEdit: null, onResume: null, onLeave: null, onFullscreen: null,
   visible: true,
 };
 let stack = [], base = 'scr-main';
@@ -43,7 +44,7 @@ export function buildCls(el, onPick) {
     b.innerHTML = `${c.name}<small>${c.desc}</small>`;
     b.className = i === ui.cls ? 'sel' : '';
     b.addEventListener('click', () => {
-      ui.cls = i; localStorage.setItem('vs_cls', i);
+      ui.cls = i; store.set('vs_cls', i);
       document.querySelectorAll('.cls').forEach((box) => [...box.children].forEach((x, j) => x.classList.toggle('sel', j === i)));
       onPick?.(i);
     });
@@ -51,8 +52,8 @@ export function buildCls(el, onPick) {
   });
 }
 buildCls($('clsBtnsC')); buildCls($('clsBtnsJ'));
-const savedName = localStorage.getItem('vs_name') || '';
-for (const id of ['nameC', 'nameJ']) { $(id).value = savedName; $(id).addEventListener('input', (e) => { $('nameC').value = $('nameJ').value = e.target.value; localStorage.setItem('vs_name', e.target.value); }); }
+const savedName = store.get('vs_name', '') || '';
+for (const id of ['nameC', 'nameJ']) { $(id).value = savedName; $(id).addEventListener('input', (e) => { $('nameC').value = $('nameJ').value = e.target.value; store.set('vs_name', e.target.value); }); }
 const getName = () => $('nameC').value.trim();
 
 // ---------- tlačidlá ----------
@@ -66,13 +67,15 @@ $('bExit').addEventListener('click', () => { try { window.close(); } catch { /* 
 $('bBackMain').addEventListener('click', () => showMenu('main'));
 $('bResume').addEventListener('click', () => ui.onResume?.());
 $('bLeave').addEventListener('click', () => ui.onLeave?.());
-$('bCopy').addEventListener('click', () => {
+$('bCopy').addEventListener('click', async () => {
   const code = $('pauseCode').textContent.replace('Kód hry: ', '');
-  navigator.clipboard?.writeText(code).then(() => { $('bCopy').textContent = 'SKOPÍROVANÉ ✓'; setTimeout(() => ($('bCopy').textContent = 'KOPÍROVAŤ KÓD HRY'), 1500); }).catch(() => {});
+  const okc = await copyText(code);
+  $('bCopy').textContent = okc ? 'SKOPÍROVANÉ ✓' : 'KÓD: ' + code; setTimeout(() => ($('bCopy').textContent = 'KOPÍROVAŤ KÓD HRY'), 2200);
 });
-$('bFull').addEventListener('click', () => {
-  if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => {});
-});
+// celá obrazovka: iPhone Safari ju pre webové stránky nepodporuje → návod „Pridať na plochu“
+if (!fsSupported()) { $('bFull').textContent = 'CELÁ OBRAZOVKA: iPhone → Zdieľať → Pridať na plochu'; $('bFull').style.fontSize = '12px'; }
+$('bFull').addEventListener('click', () => { if (!fsSupported()) return; if (isFullscreen()) exitFullscreen(); else enterFullscreen(); });
+$('bLayout').addEventListener('click', () => ui.onLayoutEdit?.());
 
 // mapa a boty pri vytváraní
 document.querySelectorAll('#mapBtns .mapc').forEach((b) => b.addEventListener('click', () => {
