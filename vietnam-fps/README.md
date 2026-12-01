@@ -15,9 +15,9 @@ reverse proxy / Cloudflare Tunnel (HTTPS → WebSocket funguje automaticky, klie
 ### Docker (domáci server)
 ```bash
 docker build -t vietnam-strike .
-docker run -d --restart unless-stopped -p 3000:3000 -e BOTS_PER_TEAM=5 vietnam-strike
+docker run -d --restart unless-stopped -p 3000:3000 -e MAX_ROOMS=30 vietnam-strike
 ```
-`BOTS_PER_TEAM` = počet botov na tím (human hráči ich postupne nahrádzajú; 0 = bez botov).
+Počet botov sa volí pri vytváraní hry (0–8 na tím; ľudia ich postupne nahrádzajú).
 
 ## Menu, miestnosti a nastavenia
 - **Multiplayer:** *Vytvoriť hru* (mapa, počet botov na tím, trieda) → dostaneš 4-znakový kód. Kamaráti dajú *Pripojiť sa kódom*. Kód je v hre pod tabuľkou tiketov aj v pauze (kopírovanie). Miestnosť zanikne 30 s po odchode posledného hráča (max. 16 ľudí, `MAX_ROOMS` obmedzuje počet hier).
