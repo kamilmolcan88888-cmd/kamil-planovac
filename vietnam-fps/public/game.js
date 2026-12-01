@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createMapById } from '/shared/map.js';
-import { WEAPONS, CLASSES, VEHICLES, BOMB, seatWorld } from '/shared/defs.js';
+import { WEAPONS, CLASSES, VEHICLES, BOMB, ROCKET, seatWorld } from '/shared/defs.js';
 import * as Mo from '/models.js';
 import { settings, onSettings } from '/settings.js';
 import { pad, pollPad, rumble } from '/pad.js';
@@ -255,11 +255,11 @@ function nameSprite(text, color) {
 }
 
 // ============ Stav ============
-const input = { brake: false, mx: 0, my: 0, fire: false, fireEdge: false, jump: false, reload: false, sprint: false, up: false, down: false, lookDX: 0, lookDY: 0 };
+const input = { boost: false, brake: false, mx: 0, my: 0, fire: false, fireEdge: false, jump: false, reload: false, sprint: false, up: false, down: false, lookDX: 0, lookDY: 0 };
 const me = {
   id: 0, team: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0, hp: 100, alive: false,
   weapon: 'm16', primary: 'm16', ammo: {}, cool: 0, reloadT: 0, onGround: true, bob: 0, kick: 0, flashT: 0, nades: 2, zoom: false,
-  seat: null, bombs: BOMB.count,
+  seat: null, bombs: BOMB.count, rockets: ROCKET.count,
 };
 const roster = new Map();
 const remotes = new Map();
@@ -399,12 +399,12 @@ function updateFx(dt) {
 const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
 const bulletVis = new Map();
 function spawnBulletVis(id, wid, o, v, own) {
-  const cannon = wid === 'cannon';
+  const cannon = wid === 'cannon' || wid === 'rocket';
   const m = new THREE.Mesh(tracerGeo, cannon ? new THREE.MeshBasicMaterial({ color: 0xffb040, fog: false }) : tracerMat);
   const pos = new THREE.Vector3(o[0], o[1], o[2]), vel = new THREE.Vector3(v[0], v[1], v[2]);
   if (own) { const fw = vel.clone().normalize(); pos.addScaledVector(fw, 0.9); pos.y -= 0.12; pos.x += Math.cos(me.yaw) * 0.16; pos.z -= Math.sin(me.yaw) * 0.16; }
   m.position.copy(pos); scene.add(m);
-  bulletVis.set(id, { m, pos, vel, life: 2.5, thick: cannon ? 7 : wid === 'jetgun' || wid === 'mg' ? 2.4 : wid === 'shotgun' ? 1.2 : 1.8 });
+  bulletVis.set(id, { m, pos, vel, life: 2.5, trail: wid === 'rocket', tr: 0, thick: cannon || wid === 'rocket' ? 7 : wid === 'jetgun' || wid === 'mg' ? 2.4 : wid === 'shotgun' ? 1.2 : 1.8 });
 }
 function stepBulletVis(dt) {
   for (const [id, b] of bulletVis) {
@@ -412,6 +412,7 @@ function stepBulletVis(dt) {
     const sp = b.vel.length();
     b.m.position.copy(b.pos).addScaledVector(b.vel, -0.5 * Math.min(0.035, 10 / sp));
     b.m.scale.set(b.thick, b.thick, Math.max(1.2, Math.min(9, sp * 0.03))); b.m.lookAt(b.pos.x + b.vel.x, b.pos.y + b.vel.y, b.pos.z + b.vel.z);
+    if (b.trail) { b.tr -= dt; if (b.tr <= 0) { b.tr = 0.04; smokePuff(b.pos.x, b.pos.y, b.pos.z, false); } }
     if (b.life <= 0) { scene.remove(b.m); bulletVis.delete(id); }
   }
 }
@@ -566,7 +567,7 @@ function ensureVeh(e) {
   if (!v) {
     const g = makeVehModel(type, team); scene.add(g);
     g.rotation.order = 'YXZ';
-    v = { id, type, team, g, p: new THREE.Vector3(x, y, z), yaw, pitch, roll, tyaw, tpitch, hp, seats, dead: false, speed: 0, steer: 0, last: new THREE.Vector3(x, y, z), rotor: 0, smokeT: 0, def: VEHICLES[type], vx: 0, vz: 0, vy: 0, sim: false, wrecked: false, dist: 0, flashT: 0, w: 0, wsp: 0, wspT: 0, sink: 0, sinkT: 0, steerA: 0, steerT: 0, fwd: 0, pv: 0, rv: 0, air: false, gv: 0, lastG: y, lastDir: 0, rockT: 0, spinPh: 0, trackPh: 0, sprayT: 0, low: false, spool: 0, thr: 0.5, fs: 0, stick: { x: 0, y: 0 }, crashed: false };
+    v = { id, type, team, g, p: new THREE.Vector3(x, y, z), yaw, pitch, roll, tyaw, tpitch, hp, seats, dead: false, speed: 0, steer: 0, last: new THREE.Vector3(x, y, z), rotor: 0, smokeT: 0, def: VEHICLES[type], vx: 0, vz: 0, vy: 0, sim: false, wrecked: false, dist: 0, flashT: 0, w: 0, wsp: 0, wspT: 0, sink: 0, sinkT: 0, steerA: 0, steerT: 0, fwd: 0, pv: 0, rv: 0, air: false, gv: 0, lastG: y, lastDir: 0, rockT: 0, spinPh: 0, trackPh: 0, sprayT: 0, low: false, spool: 0, thr: 0.5, fs: 0, stick: { x: 0, y: 0 }, crashed: false, boost: 0, boostCd: 0, idleT: 0, abrake: false, turnR: 0, gforce: 1 };
     v.tx = x; v.ty = y; v.tz = z; v.tyawT = tyaw; v.yawT = yaw; v.pitchT = pitch; v.rollT = roll; v.tpitchT = tpitch;
     vehs.set(id, v);
   }
@@ -592,13 +593,14 @@ function simInit(v) {
   v.spool = v.type === 1 ? 0 : 1; v.thr = v.type === 3 ? 0 : 0.5; v.fs = 0; v.stick.x = v.stick.y = 0; v.crashed = false; v.low = false; v.speed = 0; v.vx = v.vz = v.vy = 0; v.w = 0; v.sink = v.sinkT || 0; v.steerA = 0; v.pv = v.rv = 0; v.air = false; v.lastG = v.p.y; v.sim = true; }
 function onEnterVehicle(v) {
   if (!v) return;
-  if (v.type === 3) me.bombs = BOMB.count;
+  if (v.type === 3) { me.bombs = BOMB.count; me.rockets = ROCKET.count; }
   v.crashed = false;
   me.zoom = false; input.fire = false;
   if (me.seat.s === 0) simInit(v);
   me.yaw = v.yaw; me.pitch = -0.15;
 }
 function onLeaveVehicle(v) {
+  jetCam.init = false; $('fhud').style.display = 'none';
   if (v) v.sim = false;
   engineSound(-1, 0);
 }
@@ -733,35 +735,52 @@ function flyHeli(v, dt, mx, my) {
   v.speed = Math.hypot(v.vx, v.vz); v.w = v.speed * 0 + v.spool * 40;
   me.yaw = v.yaw; me.pitch = clampN(me.pitch - fly.ly - fly.py * 1.2 * dt, -0.7, 0.3);
 }
-// Stíhačka: plyn, ťah/odpor, vztlak, preťiahnutie (stall), bočný náklon = zákruta, pristátie / zrútenie
+// Stíhačka: plyn, boost, vzduchová brzda, ťah/odpor, vztlak, stall, asistent letu, rotácia pri štarte, pristátie / zrútenie
 function flyJet(v, dt, mx, my) {
   if (v.crashed) return;
+  const assist = settings.flightAssist, js = settings.jetSens / 5;
   const st = v.stick;
-  st.x += fly.lx * 9; st.y += fly.ly * 9; st.x *= Math.exp(-3.5 * dt); st.y *= Math.exp(-3.5 * dt);
-  const rollIn = clampN(-(st.x + fly.px) - ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)), -1, 1);
-  const pitchIn = clampN(st.y + fly.py + ((keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0)), -1, 1);
-  v.thr = clampN(v.thr + my * 0.55 * dt, 0, 1);
-  const g = M.heightAt(v.p.x, v.p.z), ground = Math.max(g, M.WATER_Y - 0.5), onGround = v.p.y <= ground + 1.5;
+  st.x += fly.lx * 6 * js; st.y += fly.ly * 6 * js; st.x *= Math.exp(-3.2 * dt); st.y *= Math.exp(-3.2 * dt);
+  const dz = (a) => Math.sign(a) * Math.pow(Math.abs(a), 1.35);
+  const rollIn = clampN(-dz(st.x + fly.px * js) - ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)), -1, 1);
+  const pitchIn = clampN(dz(st.y + fly.py * js) + ((keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0)), -1, 1);
+  v.thr = clampN(v.thr + my * 0.6 * dt, 0, 1);
+  const g = M.heightAt(v.p.x, v.p.z), ground = Math.max(g, M.WATER_Y - 0.5), alt = v.p.y - ground, onGround = alt <= 1.6;
+  // boost (po-spaľovanie) 6 s, potom 8 s zotavenie; vzduchová brzda
+  const wantBoost = (keys.ShiftLeft || input.boost || pad.btn[6]) && v.boostCd <= 0 && v.thr > 0.6;
+  if (wantBoost) { v.boost += dt; if (v.boost >= 6) { v.boostCd = 8; v.boost = 0; } } else v.boost = Math.max(0, v.boost - dt * 1.2);
+  if (v.boostCd > 0) v.boostCd -= dt;
+  const boosting = wantBoost && v.boost > 0, abrake = !!(keys.Space || input.brake || pad.btn[0]);
+  v.abrake = abrake;
   let s = v.fs;
-  s += (40 * v.thr - 0.0042 * s * s) * dt - 9.81 * Math.sin(v.pitch) * dt * 0.9;
-  if (onGround && v.thr < 0.05) s -= 9 * dt;
+  const thrust = 40 * v.thr + (boosting ? 26 : 0);
+  s += (thrust - 0.0042 * s * s * (abrake ? 3.2 : 1)) * dt - 9.81 * Math.sin(v.pitch) * dt * 0.9;
+  if (onGround && (v.thr < 0.05 || abrake)) s -= (abrake ? 16 : 9) * dt;
   s = Math.max(0, s); v.fs = s;
   const L = clampN((s - 16) / 26, 0, 1);
-  v.pitch += pitchIn * 1.1 * (onGround && s < 40 ? 0 : 1) * (0.25 + 0.75 * L) * dt;
-  if (!onGround && s < 30) v.pitch -= (1 - clampN((s - 18) / 12, 0, 1)) * 0.8 * dt;
-  v.roll += rollIn * 2.4 * (0.3 + 0.7 * L) * dt;
-  if (Math.abs(rollIn) < 0.06) v.roll -= v.roll * 0.7 * dt;
-  if (Math.abs(pitchIn) < 0.06 && !onGround) v.pitch -= v.pitch * 0.3 * dt;
-  v.roll = clampN(v.roll, -1.5, 1.5); v.pitch = clampN(v.pitch, -1.25, 1.25);
+  // zvislé preťaženie: rýchlosť zmeny sklonu klesá pri veľkom sklone (G-limit) a rastie s rýchlosťou
+  const gl = 1 - 0.35 * Math.abs(v.pitch) / 1.25;
+  const canRotate = !onGround || s > 38;
+  v.pitch += pitchIn * 1.05 * (canRotate ? 1 : 0) * (0.25 + 0.75 * L) * (assist ? gl : 1) * dt;
+  if (!onGround && s < 30) v.pitch -= (1 - clampN((s - 18) / 12, 0, 1)) * (assist ? 0.5 : 0.9) * dt;   // stall
+  if (assist) { // udržanie sklonu, stabilizácia sklonu k horizontu pri malom sklone a pri nízkej rýchlosti
+    if (Math.abs(pitchIn) < 0.06 && !onGround) v.pitch -= v.pitch * (Math.abs(v.pitch) < 0.35 ? 0.35 : 0.1) * dt;
+    if (onGround && s > 38 && pitchIn > 0.1) v.pitch = Math.max(v.pitch, 0.1);
+  }
+  v.roll += rollIn * 2.5 * (0.3 + 0.7 * L) * dt;
+  if (Math.abs(rollIn) < 0.06) v.roll -= v.roll * (assist ? 1.1 : 0.4) * dt;
+  v.roll = clampN(v.roll, assist ? -1.25 : -1.6, assist ? 1.25 : 1.6); v.pitch = clampN(v.pitch, -1.25, 1.25);
   const rud = clampN(mx, -1, 1);
-  v.yaw += (v.roll * 0.85 * L - rud * 0.5 * (onGround ? Math.min(1, s / 12) : L)) * dt;
+  const yr = (v.roll * 0.9 * L * (assist ? 1 : 0.8) - rud * 0.5 * (onGround ? Math.min(1, s / 12) : L));
+  v.yaw += yr * dt; v.turnR = yr;
+  v.gforce = clampN(1 + Math.abs(yr) * s / 9.81 * 0.35 + pitchIn * L * 0.8, 0.4, 7);
   const cp = Math.cos(v.pitch), fxv = -Math.sin(v.yaw) * cp, fyv = Math.sin(v.pitch), fzv = -Math.cos(v.yaw) * cp;
   v.vx = fxv * s; v.vy = fyv * s; v.vz = fzv * s;
   v.p.x = clampN(v.p.x + v.vx * dt, -M.HALF + 4, M.HALF - 4); v.p.z = clampN(v.p.z + v.vz * dt, -M.HALF + 4, M.HALF - 4); v.p.y += v.vy * dt;
   const g2 = Math.max(M.heightAt(v.p.x, v.p.z), M.WATER_Y - 0.5), cl = 1.45;
   if (v.p.y <= g2 + cl) {
     const hard = v.vy < -10 || v.pitch < -0.4 || Math.abs(v.roll) > 0.55 || (s > 62 && v.vy < -5) || g2 < M.WATER_Y;
-    if (!onGround && hard || (onGround && (Math.abs(v.roll) > 0.7 || (v.pitch < -0.5 && s > 20)))) {
+    if ((!onGround && hard) || (onGround && (Math.abs(v.roll) > 0.7 || (v.pitch < -0.5 && s > 20)))) {
       v.crashed = true; if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'crash' })); shake = 0.7; return;
     }
     v.p.y = g2 + cl; if (v.vy < 0) v.vy = 0;
@@ -770,6 +789,8 @@ function flyJet(v, dt, mx, my) {
   }
   v.p.y = Math.min(v.p.y, 420);
   v.speed = s; v.w = s;
+  // dopĺňanie: stáť 3 s na zemi pri základni
+  if (onGround && s < 3) { v.idleT += dt; if (v.idleT > 3 && ws?.readyState === 1) { v.idleT = -9; ws.send(JSON.stringify({ t: 'rearm' })); } } else if (v.idleT > 0) v.idleT = 0;
 }
 
 function driveVehicle(v, dt) {
@@ -951,6 +972,7 @@ function onMsg(m) {
     case 'nade': spawnNade(m); caption(m.bomb ? 'Bomba!' : 'Granát!', 'nade', [m.x, m.z], 800); break;
     case 'nades': me.nades = m.n; break;
     case 'bombs': me.bombs = m.n; break;
+    case 'ammo': me.bombs = m.b; me.rockets = m.r; break;
     case 'imps': handleImps(m.l); break;
     case 'wall': killWall(m.w, m.roof, false); break;
     case 'wallstate': (m.dead || []).forEach((i) => killWall(i, -1, true)); (m.roofs || []).forEach((i) => killRoof(i, true)); (m.holes || []).forEach(([w, x, y, z, nx, ny, nz]) => addHole(w, x, y, z, nx, ny, nz)); break;
@@ -1027,7 +1049,8 @@ const keys = {};
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   keys[e.code] = true;
-  if (e.code === 'KeyR') { if (drivingGround()) action('reduction'); else input.reload = true; }
+  if (e.code === 'KeyR') { if (drivingGround()) action('reduction'); else if (drivingJet()) action('rocket'); else input.reload = true; }
+  if (e.code === 'KeyT') { settings.flightAssist = !settings.flightAssist; caption(settings.flightAssist ? 'Asistent letu zapnutý' : 'Asistent letu vypnutý', 'assist', null, 300, 1800); }
   if (e.code === 'Space') { input.jump = true; e.preventDefault(); }
   if (e.code === 'Tab') { e.preventDefault(); scoreOn = true; renderScore(); }
   if (mode !== 'play') return;
@@ -1059,6 +1082,9 @@ function action(a) {
   else if (a === 'reduction') {
     const v = me.seat && vehs.get(me.seat.v);
     if (v && me.seat.s === 0 && (v.type === 0 || v.type === 2)) { v.low = !v.low; beep(v.low ? 220 : 440, 0.12, 0.2); caption(v.low ? 'Redukcia zapnutá' : 'Redukcia vypnutá', 'red', null, 300, 1800); }
+  } else if (a === 'rocket') {
+    const v = me.seat && vehs.get(me.seat.v);
+    if (v && v.type === 3 && me.seat.s === 0 && me.rockets > 0) { ws.send(JSON.stringify({ t: 'rocket' })); playNoise(0.6, 800, 0.9); }
   } else if (a === 'gren') {
     if (me.seat) { const v = vehs.get(me.seat.v); if (v && v.type === 3 && me.seat.s === 0 && me.bombs > 0) { ws.send(JSON.stringify({ t: 'bomb' })); } return; }
     if (me.nades <= 0) return;
@@ -1077,6 +1103,7 @@ document.addEventListener('touchstart', (e) => {
   for (const t of e.changedTouches) {
     const btn = t.target.closest?.('[data-btn]')?.dataset.btn;
     if (btn === 'fire') { touches.set(t.identifier, { role: 'fire', x: t.clientX, y: t.clientY }); input.fire = true; input.fireEdge = true; t.target.closest('.tb').classList.add('on'); }
+    else if (btn === 'boost') { touches.set(t.identifier, { role: 'hold', k: 'boost' }); input.boost = true; }
     else if (btn === 'up' || btn === 'down') { touches.set(t.identifier, { role: 'hold', k: btn }); input[btn] = true; }
     else if (btn === 'jump') { if (me.seat) { touches.set(t.identifier, { role: 'hold', k: 'brake' }); input.brake = true; } else input.jump = true; }
     else if (btn === 'reload') input.reload = true;
@@ -1139,7 +1166,8 @@ function updateButtons() {
   show('bUp', seated && v?.type === 1 && me.seat.s === 0); show('bDown', seated && v?.type === 1 && me.seat.s === 0);
   show('bZoom', !seated && !!W().zoom);
   const drv = seated && v && me.seat.s === 0 && (v.type === 0 || v.type === 2), jetD = seated && v && v.type === 3 && me.seat.s === 0;
-  show('bJump', !seated || drv); $('bJump').textContent = seated ? 'BRZDA' : 'SKOK';
+  show('bJump', !seated || drv || jetD); $('bJump').textContent = seated ? (jetD ? 'BRZDA' : 'BRZDA') : 'SKOK';
+  show('bRocket', !!jetD); show('bBoost', !!jetD); $('bBoost').classList.toggle('on', !!(jetD && v.boost > 0));
   show('bRed', !!drv); $('bRed').classList.toggle('on', !!(drv && v.low));
   show('bRel', !seated); show('bGren', !seated || jetD); $('bGren').textContent = jetD ? 'BOMBA' : 'GRANÁT'; show('bSwap', !seated);
   const p = $('prompt');
@@ -1148,7 +1176,7 @@ function updateButtons() {
   if (seated && v) {
     vb.style.display = 'block';
     const kmh = Math.round(Math.abs(v.speed) * 3.6), stuck = (v.type === 0 || v.type === 2) && v.sink > 0.45;
-    const alt = Math.round(v.p.y - M.heightAt(v.p.x, v.p.z)), air = me.seat.s === 0 && v.type === 3 ? ` · výška ${alt} m · plyn ${Math.round(v.thr * 100)} % · 💣 ${me.bombs}${v.fs < 32 && alt > 3 ? ' · ⚠ PÁD' : ''}` : '';
+    const alt = Math.round(v.p.y - M.heightAt(v.p.x, v.p.z)), air = me.seat.s === 0 && v.type === 3 ? ` · ${alt} m · plyn ${Math.round(v.thr * 100)}% · 💣 ${me.bombs}${v.fs < 32 && alt > 3 ? ' · ⚠ PÁD' : ''} · 🚀 ${me.rockets}${settings.flightAssist ? ' · ASIST' : ''}` : '';
     vb.innerHTML = `${v.def.name} · ${v.def.seats[me.seat.s].name}${v.type !== 1 ? ` · ${kmh} km/h` : ''}${air}${(v.type === 0 || v.type === 2) && me.seat.s === 0 && v.low ? ' · REDUKCIA' : ''}<div class="bar"><div style="width:${Math.max(0, (v.hp / v.def.hp) * 100)}%"></div></div>${stuck ? `<div style="color:#ffb86b;margin-top:3px">⚠ ZABORENÝ ${Math.round(Math.min(1, v.sink) * 100)} % – striedavo cúvaj a pridávaj plyn</div>` : ''}`;
   } else vb.style.display = 'none';
 }
@@ -1224,6 +1252,7 @@ function vehicleFire(v, seat) {
   if (wid === 'mg') { v.flashT = 0.05; v.flashSeat = me.seat.s; }
 }
 const firing = () => input.fire || pad.btn[7];
+function drivingJet() { const v = me.seat && vehs.get(me.seat.v); return !!v && me.seat.s === 0 && v.type === 3; }
 function drivingGround() { const v = me.seat && vehs.get(me.seat.v); return !!v && me.seat.s === 0 && (v.type === 0 || v.type === 2); }
 function weaponLogic(dt, moving) {
   const wp = W();
@@ -1308,6 +1337,7 @@ function updateFlags() {
   });
 }
 let cameraT = 0;
+const jetCam = { init: false, x: 0, y: 0, z: 0 };
 let camOverride = null;
 function updateCamera(dt) {
   if (camOverride) { camera.position.set(camOverride.x, camOverride.y, camOverride.z); camera.rotation.set(camOverride.pitch, camOverride.yaw, 0); gunRoot.visible = false; return; }
@@ -1319,14 +1349,17 @@ function updateCamera(dt) {
     return;
   }
   const sv = me.seat && me.alive ? vehs.get(me.seat.v) : null;
-  const wantFov = sv ? settings.fov + 3 : me.zoom ? settings.fov / (W().zoom || 1) : settings.fov;
+  const wantFov = sv ? settings.fov + 3 + (sv.type === 3 && me.seat.s === 0 ? Math.min(14, (sv.fs || 0) / 8 + (sv.boost > 0 ? 6 : 0)) : 0) : me.zoom ? settings.fov / (W().zoom || 1) : settings.fov;
   if (Math.abs(camera.fov - wantFov) > 0.1) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 12); camera.updateProjectionMatrix(); }
   $('scope').style.display = me.zoom && !sv ? 'block' : 'none';
   gunRoot.visible = me.alive && !sv && !me.zoom;
   if (sv && sv.type === 3 && me.seat.s === 0) {
     const cp = Math.cos(sv.pitch), fxv = -Math.sin(sv.yaw) * cp, fyv = Math.sin(sv.pitch), fzv = -Math.cos(sv.yaw) * cp;
-    camera.position.set(sv.p.x - fxv * 30, sv.p.y + 6 - fyv * 12, sv.p.z - fzv * 30);
-    camera.position.y = Math.max(camera.position.y, M.heightAt(camera.position.x, camera.position.z) + 1);
+    const tx = sv.p.x - fxv * 30, ty = sv.p.y + 6 - fyv * 12, tz = sv.p.z - fzv * 30;
+    if (!jetCam.init) { jetCam.x = tx; jetCam.y = ty; jetCam.z = tz; jetCam.init = true; }
+    const k = 1 - Math.exp(-dt * 9);
+    jetCam.x += (tx - jetCam.x) * k; jetCam.y += (ty - jetCam.y) * k; jetCam.z += (tz - jetCam.z) * k;
+    camera.position.set(jetCam.x, Math.max(jetCam.y, M.heightAt(jetCam.x, jetCam.z) + 1), jetCam.z);
     camera.lookAt(sv.p.x + fxv * 40, sv.p.y + fyv * 40 + 1, sv.p.z + fzv * 40);
   } else if (sv) {
     const type = sv.type, ay = type === 0 ? 2.1 : type === 1 ? 3.4 : 3.2, dist = type === 0 ? 7.5 : type === 1 ? 15 : 11;
@@ -1373,7 +1406,42 @@ function updateHud(dt) {
   $('dmg').style.opacity = Math.max(dmgA, me.alive && me.hp < 30 ? 0.35 + 0.15 * Math.sin(performance.now() / 150) : 0);
   hudT -= dt; if (hudT <= 0) { hudT = 0.12; updateButtons(); }
   if (scoreOn) renderScore();
-  drawMini();
+  drawMini(); drawFlightHud();
+}
+// HUD stíhačky: umelý horizont, rebríček sklonu, stupnice, zameriavač dela, bod dopadu bomby
+const fh = $('fhud').getContext('2d'), _pv = new THREE.Vector3();
+function scr(x, y, z) { _pv.set(x, y, z).project(camera); return [(_pv.x * 0.5 + 0.5) * fh.canvas.width, (-_pv.y * 0.5 + 0.5) * fh.canvas.height, _pv.z < 1]; }
+function drawFlightHud() {
+  const v = me.seat && vehs.get(me.seat.v), cv = fh.canvas;
+  if (!v || v.type !== 3 || me.seat.s !== 0 || !me.alive) { cv.style.display = 'none'; return; }
+  cv.style.display = 'block';
+  if (cv.width !== cv.clientWidth) { cv.width = cv.clientWidth; cv.height = cv.clientHeight; }
+  const W2 = cv.width, H2 = cv.height, cx = W2 / 2, cy = H2 / 2;
+  fh.clearRect(0, 0, W2, H2); fh.lineWidth = 2; fh.strokeStyle = 'rgba(120,255,140,.85)'; fh.fillStyle = 'rgba(120,255,140,.9)'; fh.font = 'bold 13px monospace';
+  // horizont + rebríček sklonu
+  fh.save(); fh.translate(cx, cy); fh.rotate(-v.roll);
+  const pp = H2 * 0.9;
+  for (let a = -40; a <= 40; a += 10) { const y = -(a * Math.PI / 180 - v.pitch) * pp / 1.2; if (Math.abs(y) > H2 * 0.4) continue; const w = a === 0 ? 150 : 50; fh.beginPath(); fh.moveTo(-w, y); fh.lineTo(-18, y); fh.moveTo(18, y); fh.lineTo(w, y); fh.stroke(); if (a) fh.fillText(String(a), w + 6, y + 4); }
+  fh.restore();
+  fh.beginPath(); fh.moveTo(cx - 24, cy); fh.lineTo(cx - 8, cy); fh.moveTo(cx + 8, cy); fh.lineTo(cx + 24, cy); fh.stroke();
+  // rýchlosť / výška / plyn
+  const kmh = Math.round(v.fs * 3.6), alt = Math.round(v.p.y - M.heightAt(v.p.x, v.p.z));
+  fh.textAlign = 'right'; fh.fillText(`${kmh} km/h`, cx - 150, cy); fh.textAlign = 'left'; fh.fillText(`${alt} m`, cx + 150, cy);
+  fh.fillText(`G ${v.gforce.toFixed(1)}`, cx + 150, cy + 18); fh.fillText(`HDG ${String(Math.round(((-v.yaw * 180) / Math.PI + 720) % 360)).padStart(3, '0')}`, cx - 28, cy - H2 * 0.36);
+  fh.strokeRect(cx - 160, cy + H2 * 0.3, 14, 70); fh.fillRect(cx - 160, cy + H2 * 0.3 + 70 * (1 - v.thr), 14, 70 * v.thr);
+  if (v.boost > 0 || v.boostCd > 0) { fh.fillStyle = v.boostCd > 0 ? 'rgba(255,170,60,.9)' : 'rgba(255,255,255,.95)'; fh.fillText(v.boostCd > 0 ? 'BOOST ' + Math.ceil(v.boostCd) : 'BOOST', cx - 190, cy + H2 * 0.3 + 90); fh.fillStyle = 'rgba(120,255,140,.9)'; }
+  if (v.abrake) fh.fillText('BRZDA', cx - 190, cy + H2 * 0.3 + 108);
+  if (v.fs < 32 && alt > 3) { fh.fillStyle = 'rgba(255,80,60,.95)'; fh.font = 'bold 20px monospace'; fh.textAlign = 'center'; fh.fillText('⚠ STALL – pridaj plyn, skloň nos', cx, cy + H2 * 0.2); fh.font = 'bold 13px monospace'; fh.fillStyle = 'rgba(120,255,140,.9)'; }
+  // zameriavač dela (os lietadla) a odhad dopadu bomby
+  const cp = Math.cos(v.pitch), fxv = -Math.sin(v.yaw) * cp, fyv = Math.sin(v.pitch), fzv = -Math.cos(v.yaw) * cp;
+  const [gx, gy, gok] = scr(v.p.x + fxv * 400, v.p.y + fyv * 400 + 1, v.p.z + fzv * 400);
+  if (gok) { fh.beginPath(); fh.arc(gx, gy, 14, 0, 7); fh.moveTo(gx - 22, gy); fh.lineTo(gx - 14, gy); fh.moveTo(gx + 14, gy); fh.lineTo(gx + 22, gy); fh.stroke(); }
+  if (me.bombs > 0) {
+    let bx = v.p.x, by = v.p.y - 1, bz = v.p.z, vx = v.vx, vy = Math.min(0, v.vy), vz = v.vz;
+    for (let i = 0; i < 400; i++) { vy -= 14 * 0.1; bx += vx * 0.1; by += vy * 0.1; bz += vz * 0.1; if (by < M.heightAt(bx, bz)) break; }
+    const [px, py, ok] = scr(bx, by, bz);
+    if (ok) { fh.strokeStyle = 'rgba(255,200,60,.95)'; fh.beginPath(); fh.arc(px, py, 10, 0, 7); fh.moveTo(px - 16, py); fh.lineTo(px + 16, py); fh.moveTo(px, py - 16); fh.lineTo(px, py + 16); fh.stroke(); fh.strokeStyle = 'rgba(120,255,140,.85)'; }
+  }
 }
 function drawMini() {
   const c = mini, R = 0.55;
@@ -1417,7 +1485,8 @@ function handlePad() {
   if (paused) return;
   if (pad.edge[7]) input.fireEdge = true;
   if (pad.edge[0] && !me.seat) input.jump = true;
-  if (pad.edge[2]) { if (drivingGround()) action('reduction'); else input.reload = true; }
+  if (pad.edge[2]) { if (drivingGround()) action('reduction'); else if (drivingJet()) action('rocket'); else input.reload = true; }
+  if (pad.edge[4] && drivingJet()) action('rocket');
   if (pad.edge[3]) action('enter');
   if (pad.edge[1]) action('swap');
   if (pad.edge[5]) action('gren');

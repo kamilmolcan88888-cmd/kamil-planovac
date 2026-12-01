@@ -42,7 +42,13 @@ Počet botov sa volí pri vytváraní hry (0–8 na tím; ľudia ich postupne na
 
 ## Vozidlá: redukcia a lietadlá
 - **Redukcia (R, tlačidlo RED, X/□ na ovládači):** nižšia rýchlosť, ale veľký ťah – vozidlo prejde blatom bez zaborenia a pomôže aj von z blata.
-- **Stíhačky** (F-4 pre USA, MiG-21 pre NVA, na dráhe pri základni): plyn W/S (ľavá páčka), myš / pravá páčka = výškovka a krídelká, A/D smerovka, LMB / RT guľomet 20 mm, G / RB / BOMBA = bomba (4 ks). Treba rozbeh ~40 m/s, pod ~30 m/s lietadlo prepadne (stall). Tvrdé pristátie = zrútenie.
+- **Stíhačky** (F-4 pre USA, MiG-21 pre NVA, na dráhe pri základni; v Paríži, džungli a púšti):
+  - **Riadenie:** plyn W/S (ľavá páčka hore/dole), myš / pravá páčka = výškovka a krídelká, A/D smerovka, šípky ako náhrada za myš.
+  - **Zbrane:** LMB / RT = delo 20 mm, **R / LB = raketa** (12 ks, dopady ničia steny a vozidlá), **G / RB / BOMBA = bomba** (4 ks).
+  - **Boost** (Shift / LT / tlačidlo BOOST): 6 s po-spaľovania, potom 8 s zotavenie. **Brzda** (Medzerník): vzduchová brzda a kolesá.
+  - **Asistent letu** (T alebo v Nastaveniach): drží sklon, stabilizuje náklon, pomáha pri rotácii pri štarte. Bez neho je let „surový“.
+  - **HUD:** umelý horizont so sklonovým rebríčkom, rýchlosť, výška, G, plyn, zameriavač dela a **bod dopadu bomby**, varovanie pred stall-om.
+  - **Pristátie a dopĺňanie:** rozbeh ~40 m/s, pod ~30 m/s prepadne. Tvrdé pristátie ho zničí. Po státí 3 s na zemi pri základni sa doplní munícia a trochu opraví trup.
 - **Vrtuľník:** rotor sa rozbieha ~4 s, Medzerník/C alebo ▲▼ = stúpanie/klesanie (bez vstupu visí na mieste), W/S a A/D = náklon (pohyb), myš / pravá páčka / Q-E = otáčanie.
 
 ## Mapy

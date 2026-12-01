@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { MAPS, createMapById } from './shared/map.js';
-import { WEAPONS, GRENADE, BOMB, CANNON, CLASSES, VEHICLES, seatWorld } from './shared/defs.js';
+import { WEAPONS, GRENADE, BOMB, CANNON, ROCKET, CLASSES, VEHICLES, seatWorld } from './shared/defs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -130,7 +130,7 @@ let nextVid = 1;
 function makeVehicle(sp) {
   const def = VEHICLES[sp.type];
   const v = { id: nextVid++, type: sp.type, team: sp.team, x: sp.x, z: sp.z, y: M.heightAt(sp.x, sp.z), yaw: sp.team ? Math.PI : 0, pitch: 0, roll: 0,
-    hp: def.hp, tyaw: sp.team ? Math.PI : 0, tpitch: 0, seats: def.seats.map(() => 0), dead: false, respawnAt: 0, idleT: 0, home: sp, lastAttacker: 0, sink: 0, wsp: 0, steer: 0, bombs: BOMB.count, vx: 0, vy: 0, vz: 0, lastUp: 0 };
+    hp: def.hp, tyaw: sp.team ? Math.PI : 0, tpitch: 0, seats: def.seats.map(() => 0), dead: false, respawnAt: 0, idleT: 0, home: sp, lastAttacker: 0, sink: 0, wsp: 0, steer: 0, bombs: BOMB.count, rockets: ROCKET.count, vx: 0, vy: 0, vz: 0, lastUp: 0 };
   vehicles.push(v);
   return v;
 }
@@ -171,6 +171,7 @@ function enterVehicle(p, targetSeat) {
   let s = best.seats.findIndex((x) => !x);
   p.seat = { v: best.id, s }; best.seats[s] = p.id; best.idleT = 0;
   placeSeated(p, best);
+  if (best.type === 3) send(p, { t: 'ammo', b: best.bombs, r: best.rockets });
 }
 function cycleSeat(p) {
   const v = vehOf(p); if (!v) return;
@@ -308,8 +309,9 @@ function fire(shooter, dx, dy, dz, wid, opt = {}) {
 }
 function impact(kind, x, y, z, nx, ny, nz, wall, bid) { imps.push([kind, r2(x), r2(y), r2(z), r2(nx), r2(ny), r2(nz), wall, bid]); }
 function explodeShell(b, x, y, z) {
-  broadcast({ t: 'boom', x: r2(x), y: r2(y), z: r2(z), r: CANNON.radius, big: 0 });
-  splash(x, y, z, CANNON.radius, CANNON.dmg, CANNON.vdmg, b.owner, null, CANNON.wall);
+  const E = WEAPONS[b.wid].explosive || CANNON;
+  broadcast({ t: 'boom', x: r2(x), y: r2(y), z: r2(z), r: E.radius, big: 0 });
+  splash(x, y, z, E.radius, E.dmg, E.vdmg, b.owner, null, E.wall);
 }
 const SPH = [[1.62, 0.26, 'h'], [1.1, 0.5, 'b'], [0.45, 0.45, 'l']];
 function stepBullets(dt) {
@@ -339,7 +341,7 @@ function stepBullets(dt) {
       const wT = wh ? wh.t * L : Infinity;
       if (wh && wT < tBest) { // svet
         const px = x0 + dx * wT, py = y0 + dy * wT, pz = z0 + dz * wT;
-        if (b.wid === 'cannon') { explodeShell(b, px, py + 0.2, pz); done = true; break; }
+        if (W.explosive) { explodeShell(b, px, py + 0.2, pz); done = true; break; }
         if (wh.kind === 'box') {
           const o = wh.obj;
           if (o.wall >= 0) {
@@ -353,7 +355,7 @@ function stepBullets(dt) {
       }
       if (who || vh) {
         const px = x0 + dx * tBest, py = y0 + dy * tBest, pz = z0 + dz * tBest;
-        if (b.wid === 'cannon') { explodeShell(b, px, py, pz); done = true; break; }
+        if (W.explosive) { explodeShell(b, px, py, pz); done = true; break; }
         const fo = falloff(W, b.dist + tBest);
         if (who) {
           const head = part === 'h';
@@ -483,7 +485,7 @@ const turnTo = (a, b, maxStep) => { const d = angDiff(a, b); return a + Math.max
 function resetVehicle(v) {
   const def = VEHICLES[v.type];
   v.x = v.home.x; v.z = v.home.z; v.y = M.heightAt(v.x, v.z); v.yaw = v.tyaw = v.home.team ? Math.PI : 0; v.pitch = v.roll = v.tpitch = 0;
-  v.hp = def.hp; v.dead = false; v.team = v.home.team; v.idleT = 0; v.sink = v.wsp = v.steer = 0; v.bombs = BOMB.count; v.fallV = 0;
+  v.hp = def.hp; v.dead = false; v.team = v.home.team; v.idleT = 0; v.sink = v.wsp = v.steer = 0; v.bombs = BOMB.count; v.rockets = ROCKET.count; v.fallV = 0;
   broadcast({ t: 'vreset', id: v.id });
 }
 
@@ -635,6 +637,20 @@ function onMessage(me, m) {
     } else if (m.t === 'bomb') {
       const v = vehOf(me);
       if (v && v.type === 3 && v.seats[0] === me.id) dropBomb(me, v);
+    } else if (m.t === 'rocket') {
+      const v = vehOf(me);
+      if (v && v.type === 3 && v.seats[0] === me.id && v.rockets > 0 && now - (v.lastRocket || 0) > 230) {
+        v.rockets--; v.lastRocket = now; const side = (v.rockets % 2 ? -1 : 1) * 2.4;
+        const cp = Math.cos(v.pitch), fx = -Math.sin(v.yaw) * cp, fz = -Math.cos(v.yaw) * cp, fy = Math.sin(v.pitch), rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
+        fire(me, fx, fy, fz, 'rocket', { o: [v.x + fx * 4 + rx * side, v.y + 0.6, v.z + fz * 4 + rz * side], inherit: [v.vx, v.vy, v.vz] });
+        send(me, { t: 'ammo', b: v.bombs, r: v.rockets });
+      }
+    } else if (m.t === 'rearm') {
+      const v = vehOf(me);
+      if (v && v.type === 3 && v.seats[0] === me.id && Math.hypot(v.vx, v.vz) < 4 && Math.hypot(v.x - v.home.x, v.z - v.home.z) < 70 && v.y - M.heightAt(v.x, v.z) < 4) {
+        v.bombs = BOMB.count; v.rockets = ROCKET.count; v.hp = Math.min(VEHICLES[3].hp, v.hp + 60);
+        send(me, { t: 'ammo', b: v.bombs, r: v.rockets });
+      }
     } else if (m.t === 'crash') {
       const v = vehOf(me);
       if (v && (v.type === 1 || v.type === 3) && v.seats[0] === me.id && !v.dead) destroyVehicle(v, me);

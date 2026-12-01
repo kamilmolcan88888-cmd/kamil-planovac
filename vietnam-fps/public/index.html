@@ -127,6 +127,8 @@
   #bSwap { right:max(200px,env(safe-area-inset-right)); bottom:100px; width:56px; height:56px; font-size:11px; }
   #bEnter { right:max(22px,env(safe-area-inset-right)); bottom:205px; width:72px; height:72px; background:rgba(80,200,80,.25); border-color:#7f7; display:none; }
   #bRed { right:max(110px,env(safe-area-inset-right)); bottom:275px; width:56px; height:56px; display:none; font-size:12px; }
+  #bRocket { right:max(200px,env(safe-area-inset-right)); bottom:170px; width:62px; height:62px; display:none; font-size:11px; }
+  #bBoost { right:max(124px,env(safe-area-inset-right)); bottom:170px; width:62px; height:62px; display:none; font-size:11px; background:rgba(255,140,40,.25); border-color:#ffa050; }
   #bSeat { right:max(110px,env(safe-area-inset-right)); bottom:205px; width:56px; height:56px; display:none; font-size:11px; }
   #bZoom { right:max(24px,env(safe-area-inset-right)); bottom:290px; width:56px; height:56px; display:none; font-size:12px; }
   #bUp { left:max(24px,env(safe-area-inset-left)); bottom:170px; width:60px; height:60px; display:none; }
@@ -137,6 +139,7 @@
 <body>
 <canvas id="c"></canvas>
 
+<canvas id="fhud" class="hud" style="inset:0;width:100%;height:100%;display:none"></canvas>
 <canvas id="mini" class="hud" width="120" height="120"></canvas>
 <div id="tickets" class="hud"><div class="t us" id="tkUS">150</div><div id="pts"><div class="p">A</div><div class="p">B</div><div class="p">C</div></div><div class="t nva" id="tkNVA">150</div></div>
 <div id="roomCode" class="hud"></div>
@@ -167,6 +170,8 @@
   <div class="tb" id="bSwap" data-btn="swap">ZBRAŇ</div>
   <div class="tb" id="bEnter" data-btn="enter">NASTÚP</div>
   <div class="tb" id="bSeat" data-btn="seat">SEDADLO</div>
+  <div class="tb" id="bRocket" data-btn="rocket">RAKETA</div>
+  <div class="tb" id="bBoost" data-btn="boost">BOOST</div>
   <div class="tb" id="bRed" data-btn="reduction">RED</div>
   <div class="tb" id="bZoom" data-btn="zoom">ZOOM</div>
   <div class="tb" id="bUp" data-btn="up">▲</div>
@@ -246,6 +251,8 @@
     </div>
     <div data-panel="ctrl" hidden>
       <div class="row"><label>Citlivosť myši / dotyku</label><input type="range" data-set="sens" min="1" max="25"><span class="val"></span></div>
+      <div class="row"><label>Asistent letu (stabilizácia, štart)</label><input type="checkbox" data-set="flightAssist"></div>
+      <div class="row"><label>Citlivosť riadenia lietadla</label><input type="range" data-set="jetSens" min="1" max="12"><span class="val"></span></div>
       <div class="row"><label>Invertovať os Y</label><input type="checkbox" data-set="invertY"></div>
       <div class="row"><label>Veľkosť dotykových tlačidiel</label><input type="range" data-set="btnScale" min="70" max="140" step="5"><span class="val"></span></div>
       <div class="row"><label>Citlivosť páčok ovládača</label><input type="range" data-set="gpSens" min="1" max="12"><span class="val"></span></div>
@@ -264,6 +271,7 @@
         <tr><td>B / ○</td><td>pištoľ ↔ hlavná zbraň</td></tr>
         <tr><td>D-pad ◀ ▶</td><td>zmeniť sedadlo vo vozidle</td></tr>
         <tr><td>L3 (stlačená páčka)</td><td>šprint</td></tr>
+        <tr><td>Stíhačka: RB / LB / LT</td><td>bomba / raketa / boost</td></tr>
         <tr><td>Share/Back · Options/Start</td><td>skóre · pauza</td></tr>
       </table>
     </div>
