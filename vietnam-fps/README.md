@@ -60,6 +60,11 @@ Počet botov sa volí pri vytváraní hry (0–8 na tím; ľudia ich postupne na
 - Hra je navrhnutá **na šírku**; na výšku zobrazí výzvu na otočenie.
 - `?safe=hore,vpravo,dole,vľavo` (px) simuluje bezpečné zóny, `?touch=1` vynúti dotykové ovládanie (ladenie na PC).
 
+## Postavy (NPC), veľká mapa a navigácia
+- **Mapa Topoľčany** (malé mesto, vymyslené rozloženie s miestnymi názvami): námestie, kostol s vežou, radnica, pivovar s komínom, železničná stanica, sídlisko, krčma, rieka Nitra s mostom.
+- **7 postáv**, s ktorými sa dá rozprávať (E / tlačidlo HOVOR / D-pad ▲): Starosta a Výpravca nastavia navigačný bod na neobsadený cieľ, Lekárka doplní život, Zbrojár náboje a granáty (raz za 8 s), ostatní rozprávajú.
+- **Veľká mapa** (M / tlačidlo MAPA / D-pad ▼) na všetkých mapách: ťuknutím nastavíš waypoint, opätovným ťuknutím ho zrušíš. **Navigačná šípka** hore ukazuje smer a vzdialenosť, v teréne svieti žltý stĺp, na minimape kosoštvorec.
+
 ## Mapy
 - **Normandia (vylodenie):** more, pláž s protitankovými ježkami, betónový múr, útesy so zárezmi, bunkre, kamenná dedina, kostol a živé ploty. Tímy: Spojenci proti Nemecku. Bez lietadiel.
 - **Paríž – obliehanie (vymyslená):** Eiffelova veža v strede obrany, Seina s mostami, mesto s poschodovými budovami, ruiny, barikády. Tímy: Obrancovia proti Obliehateľom.

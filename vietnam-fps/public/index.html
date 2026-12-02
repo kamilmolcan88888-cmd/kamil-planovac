@@ -26,7 +26,7 @@
   .hud { position:absolute; pointer-events:none; text-shadow:0 1px 3px #000; }
   canvas#fhud, #dmg { position:fixed; }
   [hidden] { display:none !important; }
-  body:not(.playing) .hud, body:not(.playing) #touch, body:not(.playing) #scope, body:not(.playing) #deathCls, body:not(.playing) #score { display:none !important; }
+  body:not(.playing) .hud, body:not(.playing) #touch, body:not(.playing) #scope, body:not(.playing) #deathCls, body:not(.playing) #score, body:not(.playing) #bigmap { display:none !important; }
 
   /* ---------- menu ---------- */
   #menu { position:fixed; inset:0; padding:var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); display:flex; align-items:center; justify-content:center; background:rgba(8,16,6,.5); z-index:20; touch-action:pan-y; }
@@ -58,6 +58,7 @@
   .mapc.sel { border-color:var(--acc); }
   .mapc[data-map=jungle] div { background:linear-gradient(#a9b8a0 0 30%,#2f5a24 30% 70%,#3b6e8a 70%); }
   .mapc[data-map=normandy] div { background:linear-gradient(#b9c4cc 0 25%,#4a6a30 25% 50%,#cbb98a 50% 70%,#5d7488 70%); }
+  .mapc[data-map=topolcany] div { background:linear-gradient(#bfc9cf 0 30%,#8a4b3a 30% 45%,#b1a78f 45% 75%,#5f7a6a 75%); }
   .mapc[data-map=paris] div { background:linear-gradient(#b8b4ac 0 30%,#7a766c 30% 70%,#59706c 70%); }
   .mapc[data-map=desert] div { background:linear-gradient(#e8d6ac 0 30%,#d2ad6a 30% 70%,#4f8c8a 70%); }
   .row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; text-align:left; font-size:14px; }
@@ -134,6 +135,8 @@
   #bJump { right:124px; bottom:100px; width:64px; height:64px; }
   #bRel { right:24px; bottom:130px; width:56px; height:56px; }
   #bScore { top:8px; right:8px; width:50px; height:34px; border-radius:8px; font-size:12px; }
+  #bMap { top:8px; right:124px; width:50px; height:34px; border-radius:8px; font-size:11px; }
+  #bTalk { right:22px; bottom:205px; width:72px; height:72px; background:rgba(255,210,80,.3); border-color:#ffd24d; display:none; }
   #bPause { top:8px; right:66px; width:50px; height:34px; border-radius:8px; font-size:16px; }
   #bGren { right:200px; bottom:30px; width:62px; height:62px; }
   #bSwap { right:200px; bottom:100px; width:56px; height:56px; font-size:11px; }
@@ -149,6 +152,17 @@
   body.touch #vitals { left:6px; top:132px; bottom:auto; transform:none; flex-direction:column; align-items:flex-start; gap:3px; }
   body.touch #hpbar { width:120px; height:11px; } body.touch #ammo { font-size:20px; white-space:nowrap; } body.touch #ammo small { font-size:11px; }
   body.touch #fps { top:228px; } body.touch #caps { bottom:8px; } body.touch #prompt { display:none !important; }
+  #nav { top:62px; left:50%; transform:translateX(-50%); display:none; align-items:center; gap:6px; background:rgba(0,0,0,.45); padding:2px 10px; border-radius:8px; font-weight:800; color:#ffd24d; font-size:14px; }
+  #navArrow { display:inline-block; font-size:20px; line-height:1; }
+  body.touch #feed { right:186px; }
+  #npcDlg { bottom:16%; left:50%; transform:translateX(-50%); width:min(86%,460px); display:none; background:rgba(10,14,8,.85); border:1px solid #ffd24d; border-radius:10px; padding:8px 12px; font-size:14px; line-height:1.35; text-align:left; }
+  body.touch #npcDlg { bottom:auto; top:92px; width:min(52%,420px); }
+  #npcDlg b { display:block; color:#ffd24d; margin-bottom:2px; }
+  #bigmap { position:fixed; inset:0; z-index:16; display:none; align-items:center; justify-content:center; background:rgba(5,10,4,.82); padding:var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); }
+  #bigmap canvas { border:2px solid rgba(255,255,255,.4); border-radius:8px; background:#2c3526; touch-action:none; }
+  #bigmap .side { position:absolute; right:calc(var(--sa-r) + 10px); top:calc(var(--sa-t) + 10px); display:flex; flex-direction:column; gap:8px; }
+  #bigmap .side button { padding:10px 14px; border-radius:8px; border:1px solid #4b5e2f; background:#26361a; color:#fff; font-weight:800; font-size:14px; touch-action:manipulation; }
+  #bigmap .hint { position:absolute; left:calc(var(--sa-l) + 10px); bottom:calc(var(--sa-b) + 8px); font-size:12px; opacity:.8; max-width:30%; }
   body.layoutedit #touch { display:block !important; }
   body.layoutedit #safe { z-index:30; }
   body.layoutedit .tb { display:flex !important; pointer-events:auto; touch-action:none; outline:2px dashed rgba(255,255,255,.35); }
@@ -184,6 +198,8 @@
 <div id="caps" class="hud"></div>
 <div id="vbox" class="hud"></div>
 <div id="prompt" class="hud"></div>
+<div id="nav" class="hud"><span id="navArrow">▲</span><span id="navDist"></span></div>
+<div id="npcDlg" class="hud"><b id="npcName"></b><span id="npcText"></span></div>
 <div id="deathCls" class="ui"><div class="cls" id="deathClsBtns"></div></div>
 
 <div id="touch">
@@ -193,6 +209,8 @@
   <div class="tb" id="bRel" data-btn="reload">NABIŤ</div>
   <div class="tb" id="bScore" data-btn="score">SKÓRE</div>
   <div class="tb" id="bPause" data-btn="pause">☰</div>
+  <div class="tb" id="bMap" data-btn="map">MAPA</div>
+  <div class="tb" id="bTalk" data-btn="talk">HOVOR</div>
   <div class="tb" id="bGren" data-btn="gren">GRANÁT</div>
   <div class="tb" id="bSwap" data-btn="swap">ZBRAŇ</div>
   <div class="tb" id="bEnter" data-btn="enter">NASTÚP</div>
@@ -207,6 +225,7 @@
 
 <div id="layoutBar"><span>Ťahaj tlačidlá · vyber a mení veľkosť:</span><button id="lyMinus">−</button><button id="lyPlus">+</button><button id="lyReset">Obnoviť</button><button id="lyDone" class="main">Hotovo</button></div>
 </div>
+<div id="bigmap" class="ui"><canvas id="bigCv" width="600" height="600"></canvas><div class="side"><button id="bmClose">ZAVRIEŤ</button><button id="bmClear">ZRUŠIŤ BOD</button></div><div class="hint">Ťukni na mapu – nastavíš navigačný bod. Žlté = postavy, ✚ lekárka, ▣ zbrojár.</div></div>
 <div id="fatal"></div>
 <!-- ======================= MENU ======================= -->
 <div id="menu">
@@ -235,6 +254,7 @@
       <button class="mapc" data-map="desert"><div></div><span>Púšť</span></button>
       <button class="mapc" data-map="normandy"><div></div><span>Normandia</span></button>
       <button class="mapc" data-map="paris"><div></div><span>Paríž – obliehanie</span></button>
+      <button class="mapc" data-map="topolcany"><div></div><span>Topoľčany (s postavami)</span></button>
     </div>
     <div class="row"><label>Boti na tím</label><input type="range" id="botsIn" min="0" max="8" value="5"><span class="val" id="botsVal">5</span></div>
     <span class="lbl">Trieda</span>
@@ -303,6 +323,7 @@
         <tr><td>Y / △</td><td>nastúpiť / vystúpiť</td></tr>
         <tr><td>B / ○</td><td>pištoľ ↔ hlavná zbraň</td></tr>
         <tr><td>D-pad ◀ ▶</td><td>zmeniť sedadlo vo vozidle</td></tr>
+        <tr><td>D-pad ▲ / ▼</td><td>rozprávať s postavou / veľká mapa</td></tr>
         <tr><td>L3 (stlačená páčka)</td><td>šprint</td></tr>
         <tr><td>Stíhačka: RB / LB / LT</td><td>bomba / raketa / boost</td></tr>
         <tr><td>Share/Back · Options/Start</td><td>skóre · pauza</td></tr>

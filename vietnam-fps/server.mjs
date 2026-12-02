@@ -645,6 +645,12 @@ function onMessage(me, m) {
         fire(me, fx, fy, fz, 'rocket', { o: [v.x + fx * 4 + rx * side, v.y + 0.6, v.z + fz * 4 + rz * side], inherit: [v.vx, v.vy, v.vz] });
         send(me, { t: 'ammo', b: v.bombs, r: v.rockets });
       }
+    } else if (m.t === 'npc') {
+      const n = M.NPCS[Number(m.i) | 0];
+      if (!n || me.seat || Math.hypot(me.x - n.x, me.z - n.z) > 6) return;
+      if (now - (me.npcT || 0) < 8000) { send(me, { t: 'npcok', i: n.id, wait: 1 }); return; }
+      if (n.role === 'medic') { me.npcT = now; me.hp = 100; send(me, { t: 'npcok', i: n.id, hp: 100 }); }
+      else if (n.role === 'ammo') { me.npcT = now; me.nades = GRENADE.count; send(me, { t: 'npcok', i: n.id, ammo: 1 }); send(me, { t: 'nades', n: me.nades }); }
     } else if (m.t === 'rearm') {
       const v = vehOf(me);
       if (v && v.type === 3 && v.seats[0] === me.id && Math.hypot(v.vx, v.vz) < 4 && Math.hypot(v.x - v.home.x, v.z - v.home.z) < 70 && v.y - M.heightAt(v.x, v.z) < 4) {

@@ -77,6 +77,33 @@ function normandyVillage() {
   return list;
 }
 
+// ------------------------------------------------------------------ pomocné: Topoľčany (malé mesto)
+const TOPO_LANDMARKS = [
+  { name: 'Kostol', x: -30, z: -34, w: 12, d: 20, h: 10, door: 's', style: 'stone', winCount: 2, r: 20 },
+  { name: 'Veža kostola', x: -30, z: -49, w: 6, d: 6, h: 22, door: 'w', style: 'stone', winCount: 0, r: 8, hide: true },
+  { name: 'Radnica', x: 32, z: -30, w: 18, d: 10, h: 8, door: 's', style: 'stone', winCount: 3, r: 18 },
+  { name: 'Pivovar', x: 88, z: -95, w: 22, d: 14, h: 10, door: 'w', style: 'concrete', winCount: 2, r: 22 },
+  { name: 'Železničná stanica', x: -95, z: 98, w: 22, d: 8, h: 6, door: 'n', style: 'stone', winCount: 4, r: 20 },
+  { name: 'Krčma', x: 30, z: 30, w: 11, d: 8, h: 4, door: 'w', style: 'house', r: 14 },
+  { name: 'Sídlisko', x: -150, z: -80, w: 12, d: 28, h: 16, door: 'e', style: 'concrete', winCount: 3, r: 22 },
+  { name: 'Sídlisko', x: -150, z: -20, w: 12, d: 28, h: 16, door: 'e', style: 'concrete', winCount: 3, r: 22, hide: true },
+  { name: 'Sídlisko', x: -150, z: 40, w: 12, d: 28, h: 16, door: 'e', style: 'concrete', winCount: 3, r: 22, hide: true },
+];
+function topolcanyBuildings() {
+  const r = mulberry32(955), list = TOPO_LANDMARKS.map((l) => ({ x: l.x, z: l.z, w: l.w, d: l.d, h: l.h, door: l.door, style: l.style, winCount: l.winCount }));
+  const keep = [[0, 0, 30], [55, -95, 22], [-95, 75, 22], ...TOPO_LANDMARKS.map((l) => [l.x, l.z, l.r + 8])];
+  for (let gx = -4; gx <= 4; gx++) for (let gz = -3; gz <= 3; gz++) {
+    const x = gx * 38 + 19 + (r() - 0.5) * 8, z = gz * 40 + (r() - 0.5) * 8;
+    if (Math.abs(x) < 13 || Math.abs(z) > 148 || (x > 104 && x < 152) || Math.abs(x) > 180) continue;
+    if (x > 95 && Math.abs(z) < 12) continue;                 // cesta k mostu
+    if (keep.some(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) < kr)) continue;
+    if (r() < 0.12) continue;
+    const center = Math.abs(x) < 75 && Math.abs(z) < 75;
+    list.push({ x, z, w: 9 + Math.floor(r() * 4), d: 7 + Math.floor(r() * 2), h: center ? 6.5 : 3.4, door: ['n', 's', 'e', 'w'][Math.floor(r() * 4)], style: center ? 'stone' : 'house', winCount: center ? 1 : undefined });
+  }
+  return list;
+}
+
 // ------------------------------------------------------------------ definície máp
 const RUNWAYS = (m = 14) => [
   { cx: 0, cz: 122, axis: 'z', hl: 44, hw: 9, m }, { cx: 0, cz: -122, axis: 'z', hl: 44, hw: 9, m },
@@ -230,6 +257,41 @@ const DEFS = {
       for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) api.pylon(-40 + dx * 12, 72 + dz * 12, 2.6, 70);
     },
     style: { fog: 0xb8b4ac, fogDensity: 0.0068, sun: 0xffe0b0, sunI: 0.85, hemi: [0xe6e0d4, 0x6a6458, 0.9], water: 0x59706c, hut: [0x9a8f7a, 0x6a5a4a], bush: 0x4a6a35, teams: ['OBRANCOVIA', 'OBLEHATELIA'], city: true },
+  },
+  topolcany: {
+    id: 'topolcany', name: 'Topoľčany', seed: 955,
+    noise: (x, z) => 1.7 + (fbm(x / 80 + 21, z / 80 + 21) - 0.5) * 2.2,
+    rivers: [{ axis: 'z', base: 128, amp: 9, per: 80, ph: 0, w: 7 }], lakes: [], hills: [],
+    strips: [{ cx: 128, cz: 0, axis: 'x', hl: 24, hw: 5.5, h: 1.4, mu: 3, mv: 1.2, bridge: true }],
+    clear: [{ cx: 128, cz: 0, hx: 27, hz: 8 }, { cx: 0, cz: 150, hx: 45, hz: 40 }, { cx: 0, cz: -150, hx: 45, hz: 40 }],
+    points: [
+      { name: 'Námestie', x: 0, z: 0, r: 13 },
+      { name: 'Pivovar', x: 55, z: -95, r: 13 },
+      { name: 'Stanica', x: -95, z: 75, r: 13 },
+    ],
+    base: 0, mud: { scale: 16, thr: 0.99, maxH: 0, bank: 1 },
+    buildings: topolcanyBuildings(),
+    vehicles: VEHICLE_SPAWNS.filter((s) => s.type !== 3),
+    landmarks: [...TOPO_LANDMARKS.filter((l) => !l.hide).map((l) => ({ name: l.name, x: l.x, z: l.z })), { name: 'Rieka Nitra', x: 150, z: -60 }, { name: 'Most', x: 128, z: 0 }],
+    npcs: [
+      { name: 'Starosta', role: 'guide', x: 14, z: -16, coat: 0x2b3550, hat: 0x222222, lines: ['Vitaj v Topoľčanoch! Námestie treba udržať za každú cenu.', 'Označil som ti na mape bod, ktorý ešte nie je náš. Choď podľa šípky.', 'Radnica stojí už stáročia. Nech stojí aj zajtra.'] },
+      { name: 'Lekárka Zuzana', role: 'medic', x: -16, z: -18, coat: 0xe8e8e8, hat: 0xcc3333, lines: ['Ukáž, ošetrím ťa. Hotovo – si ako nový.', 'Dávaj na seba pozor, obväzov nemám nazvyš.', 'Keď budeš ranený, príď. Som pri kostole.'] },
+      { name: 'Zbrojár Jano', role: 'ammo', x: 60, z: -80, coat: 0x4b4034, hat: 0x3a3a2a, lines: ['Tu máš plné zásobníky a granáty.', 'Zbraň si čisti, inak ťa nechá v štichu.', 'V pivovare mám sklad. Príď, keď ti dôjde.'] },
+      { name: 'Krčmár Fero', role: 'talk', x: 20, z: 24, coat: 0x7a2f2f, hat: 0x553311, lines: ['Pivo dnes nečapujem, ale radu dám: na moste ťa vidno zo všetkých strán.', 'Hovorí sa, že od stanice ide tank. Ja by som tam pešo nešiel.', 'Po boji je prvé kolo na mňa.'] },
+      { name: 'Výpravca Milan', role: 'guide', x: -95, z: 86, coat: 0x1f3a6b, hat: 0xaa2222, lines: ['Vlaky dnes nechodia. Stanicu ale treba držať.', 'Ukážem ti na mape, kam sa oplatí ísť.', 'Koľaje vedú na sever – odtiaľ prichádzajú posily.'] },
+      { name: 'Babka Anna', role: 'talk', x: -44, z: 28, coat: 0x5a3f6b, hat: 0x8a6fa0, lines: ['Jaj, synak, toľko streľby som nezažila ani za mlada.', 'Do kostolnej veže choď, ak chceš vidieť celé mesto.', 'Opatruj sa a nechoď cez rieku brodom, je tam blato.'] },
+      { name: 'Rybár Štefan', role: 'talk', x: 108, z: 34, coat: 0x3f5a3a, hat: 0x6b6b4a, lines: ['Nitra je dnes kalná. Ryby neberú, keď sa strieľa.', 'Cez most prejdeš suchou nohou, inde sa zaboríš.', 'Videl som vrtuľník letieť ponad pivovar.'] },
+    ],
+    scatter: [
+      { kind: 'tree', count: 240, r: 0.5, h: [6, 11], col: true },
+      { kind: 'bush', count: 320, s: [0.6, 1.2], col: false },
+    ],
+    custom(api) {
+      api.pylon(100, -84, 1.5, 26);   // komín pivovaru
+      const r = mulberry32(12);
+      for (let i = 0; i < 14; i++) { const x = (r() - 0.5) * 300, z = (r() - 0.5) * 260; if (api.free(x, z, 6)) api.sandbag(x, z, r() < 0.5); }
+    },
+    style: { fog: 0xbfc9cf, fogDensity: 0.006, sun: 0xfff2d8, sunI: 1.05, hemi: [0xdfe8f2, 0x5a6048, 0.95], water: 0x5f7a6a, hut: [0x9a8a70, 0x8a4b3a], bush: 0x3f6a30, teams: ['DOMOBRANA', 'ÚTOČNÍCI'], city: true },
   },
 };
 
@@ -535,6 +597,8 @@ function createMap(def) {
   return {
     id: def.id, name: def.name, style: def.style, HALF, EYE, WATER_Y, POINTS, SPAWNS: SPAWN, TREES, BOXES, BUSHES, BUILDINGS, WALLS,
     STRIPS: strips, TOWER: def.tower || null, RIVER_PATHS, LAKES: lakes,
+    LANDMARKS: def.landmarks || [],
+    NPCS: (def.npcs || []).map((n, i) => { const c = collide(n.x, n.z, 0.7); const x = c.x, z = c.z; return { ...n, id: i, x, z, y: heightAt(x, z) }; }),
     VEHICLE_SPAWNS: def.vehicles || (def.id === 'normandy' ? VEHICLE_SPAWNS_GROUND : VEHICLE_SPAWNS),
     heightAt, collide, rayBlocked, segHit, waterDist, surfaceAt, destroyWall, damageWall, resetWalls,
   };

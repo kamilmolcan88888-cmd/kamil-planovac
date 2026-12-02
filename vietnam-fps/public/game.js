@@ -72,7 +72,7 @@ const world = new THREE.Group(); scene.add(world);
 let flagMats = [], bushMesh = null, worldMapId = null;
 const matCache = new Map();
 const lamC = (c) => { let m = matCache.get(c); if (!m) { m = mat(c); matCache.set(c, m); } return m; };
-const FAR = { jungle: 0x2f4a22, desert: 0xcfb480, normandy: 0x5d7488, paris: 0x77746a };
+const FAR = { jungle: 0x2f4a22, desert: 0xcfb480, normandy: 0x5d7488, paris: 0x77746a, topolcany: 0x6f7a62 };
 function disposeWorld() {
   world.traverse((o) => { o.geometry?.dispose?.(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
   world.clear(); flagMats = []; bushMesh = null; matCache.clear();
@@ -86,7 +86,7 @@ function terrainRGB(id, h, x, z, n) {
     if (h > 3 && z > 20) { const t = Math.min(1, (h - 3) / 9); return [0.3 + t * 0.12 + nz, 0.4 - t * 0.04 + nz, 0.2 + t * 0.03]; }
     return [0.3 + nz, 0.42 + nz, 0.2];
   }
-  if (id === 'paris') {
+  if (id === 'paris' || id === 'topolcany') {
     const nz = Math.sin(x * 0.7) * Math.cos(z * 0.7) * 0.02, park = Math.sin(x * 0.045 + 1) * Math.sin(z * 0.05) > 0.55;
     if (h < -0.4) return [0.3, 0.3, 0.27];
     return park ? [0.33 + nz, 0.42 + nz, 0.26] : [0.46 + nz, 0.45 + nz, 0.42 + nz];
@@ -115,6 +115,7 @@ function inst(geo, material, items, place, color) {
 }
 function loadMap(id, force) {
   if (worldMapId === id && !force) return;
+  if (typeof clearWaypoint === 'function' && worldMapId !== id) { try { clearWaypoint(); } catch { /* ešte neinicializované */ } }
   disposeWorld(); M = createMapById(id); worldMapId = id; const st = M.style; TEAM_NAME = st.teams || ['USA', 'NVA'];
   scene.background.setHex(st.fog); scene.fog.color.setHex(st.fog); scene.fog.density = st.fogDensity;
   hemi.color.setHex(st.hemi[0]); hemi.groundColor.setHex(st.hemi[1]); hemi.intensity = st.hemi[2]; sun.color.setHex(st.sun); sun.intensity = st.sunI;
@@ -216,6 +217,7 @@ function loadMap(id, force) {
     }
   }
   if (M.TOWER) buildTower(M.TOWER);
+  buildNpcs();
   // vlajky bodov
   M.POINTS.forEach((p) => {
     const y = M.heightAt(p.x, p.z);
@@ -269,6 +271,105 @@ function setSoldierGun(s, wid) {
   gun.position.z = -0.02 - 0.35 * (Wp?.len || 0.8);
   s.gunSlot.add(gun);
 }
+// ============ Postavy (NPC) ============
+let npcObjs = [];
+function buildNpcs() {
+  npcObjs = [];
+  for (const n of M.NPCS) {
+    const g = new THREE.Group(), pants = 0x3a3a40;
+    const legL = new THREE.Group(), legR = new THREE.Group();
+    legL.position.set(-0.13, 0.85, 0); legR.position.set(0.13, 0.85, 0);
+    legL.add(boxMesh(0.2, 0.85, 0.24, pants, 0, -0.42, 0)); legR.add(boxMesh(0.2, 0.85, 0.24, pants, 0, -0.42, 0));
+    g.add(legL, legR, boxMesh(0.54, 0.7, 0.32, n.coat, 0, 1.2, 0));
+    const armL = boxMesh(0.14, 0.6, 0.16, n.coat, -0.35, 1.2, 0), armR = boxMesh(0.14, 0.6, 0.16, n.coat, 0.35, 1.2, 0); g.add(armL, armR);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), mat(0xdcb08a)); head.position.y = 1.72; g.add(head);
+    g.add(boxMesh(0.36, 0.1, 0.36, n.hat, 0, 1.87, 0), boxMesh(0.26, 0.12, 0.26, n.hat, 0, 1.95, 0));
+    if (n.role === 'medic') g.add(boxMesh(0.16, 0.05, 0.02, 0xcc2222, 0, 1.3, -0.17), boxMesh(0.05, 0.16, 0.02, 0xcc2222, 0, 1.3, -0.17));
+    if (n.role === 'ammo') g.add(boxMesh(0.5, 0.35, 0.35, 0x4a5236, 0.6, 0.18, 0));
+    const lbl = nameSprite(n.name, '#ffd24d'); lbl.position.y = 2.35; g.add(lbl);
+    g.position.set(n.x, n.y, n.z); world.add(g);
+    npcObjs.push({ n, g, armR, yaw: 0, wave: 0, line: 0 });
+  }
+}
+function nearestNpc() {
+  if (me.seat || !me.alive) return null;
+  let best = null, bd = 3.8;
+  for (const o of npcObjs) { const d = Math.hypot(o.n.x - me.x, o.n.z - me.z); if (d < bd) { bd = d; best = o; } }
+  return best;
+}
+let dlgT = 0;
+function talkNpc() {
+  const o = nearestNpc(); if (!o) return;
+  const n = o.n; let text = n.lines[o.line % n.lines.length]; o.line++; o.wave = 1.2;
+  if (n.role === 'guide') {
+    let best = null, bd = 1e9;
+    M.POINTS.forEach((p, i) => { if ((pts[i] || [])[0] === me.team) return; const d = Math.hypot(p.x - me.x, p.z - me.z); if (d > 20 && d < bd) { bd = d; best = p; } });
+    if (best) { setWaypoint(best.x, best.z, best.name); text += ` (Navigácia: ${best.name})`; } else text += ' Všetky body sú naše!';
+  } else if (n.role === 'medic' || n.role === 'ammo') { if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'npc', i: n.id })); }
+  showDlg(n.name, text); beep(660, 0.06, 0.08);
+}
+function showDlg(name, text) { $('npcName').textContent = name; $('npcText').textContent = text; $('npcDlg').style.display = 'block'; dlgT = 5.5; }
+function updateNpcs(dt) {
+  for (const o of npcObjs) {
+    const dx = me.x - o.n.x, dz = me.z - o.n.z, d = Math.hypot(dx, dz);
+    if (d < 14 && mode === 'play') o.yaw = angLerp(o.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 4));
+    o.g.rotation.y = o.yaw;
+    if (o.wave > 0) { o.wave -= dt; o.armR.rotation.x = -2.4 + Math.sin(o.wave * 14) * 0.4; } else o.armR.rotation.x = 0;
+  }
+  if (dlgT > 0) { dlgT -= dt; if (dlgT <= 0) $('npcDlg').style.display = 'none'; }
+}
+
+// ============ Navigácia: waypoint, šípka, veľká mapa ============
+let wp = null, wpBeam = null, mapOpen = false, mapT = 0;
+function setWaypoint(x, z, label) {
+  wp = { x, z, label: label || 'Bod' };
+  if (!wpBeam) { wpBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 60, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd24d, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, fog: false })); scene.add(wpBeam); }
+  wpBeam.visible = true; wpBeam.position.set(x, M.heightAt(x, z) + 30, z);
+}
+function clearWaypoint() { wp = null; if (wpBeam) wpBeam.visible = false; $('nav').style.display = 'none'; }
+function updateNav() {
+  if (!wp || mode !== 'play') { $('nav').style.display = 'none'; return; }
+  const dx = wp.x - me.x, dz = wp.z - me.z, d = Math.hypot(dx, dz);
+  if (d < 6) { caption(`Cieľ dosiahnutý: ${wp.label}`, 'wp', null, 100, 2500); clearWaypoint(); return; }
+  const fx2 = -Math.sin(me.yaw), fz2 = -Math.cos(me.yaw), rx = Math.cos(me.yaw), rz = -Math.sin(me.yaw);
+  const a = Math.atan2(dx * rx + dz * rz, dx * fx2 + dz * fz2);
+  $('nav').style.display = 'flex'; $('navArrow').style.transform = `rotate(${a}rad)`; $('navDist').textContent = `${wp.label} · ${Math.round(d)} m`;
+}
+const bigCv = $('bigCv'), bigCtx = bigCv.getContext('2d');
+function toggleMap(force) {
+  if (mode !== 'play') return;
+  mapOpen = force ?? !mapOpen; $('bigmap').style.display = mapOpen ? 'flex' : 'none';
+  if (mapOpen) { releaseAllInputs(); if (document.pointerLockElement) document.exitPointerLock(); const S = Math.floor(Math.min(window.innerWidth * 0.7, window.innerHeight * 0.9)); bigCv.style.width = bigCv.style.height = S + 'px'; drawBigMap(); }
+}
+function drawBigMap() {
+  const c = bigCtx, S = 600, k = S / 400, X = (x) => (x + 200) * k, Z = (z) => (z + 200) * k;
+  c.clearRect(0, 0, S, S); c.fillStyle = M.style.city ? '#55584e' : M.id === 'desert' ? '#b79a62' : '#35502b'; c.fillRect(0, 0, S, S);
+  c.strokeStyle = c.fillStyle = 'rgba(90,150,200,.85)'; c.lineJoin = 'round';
+  if (M.style.sea) c.fillRect(0, Z(130), S, S - Z(130));
+  for (const rv of M.RIVER_PATHS) { c.lineWidth = (rv.w * 2 + 4) * k; c.beginPath(); rv.pts.forEach(([x, z], i) => (i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z)))); c.stroke(); }
+  for (const l of M.LAKES) { c.beginPath(); c.arc(X(l.x), Z(l.z), (l.r + 3) * k, 0, 7); c.fill(); }
+  c.fillStyle = '#8a8478'; for (const st of M.STRIPS) { const al = st.axis === 'z'; c.fillRect(X(st.cx - (al ? st.hw : st.hl)), Z(st.cz - (al ? st.hl : st.hw)), (al ? st.hw : st.hl) * 2 * k, (al ? st.hl : st.hw) * 2 * k); }
+  for (const b of M.BUILDINGS) { c.fillStyle = b.roofDead ? '#4a4038' : '#b9a98c'; c.fillRect(X(b.x - b.w / 2), Z(b.z - b.d / 2), b.w * k, b.d * k); }
+  c.font = 'bold 16px sans-serif'; c.textAlign = 'center';
+  for (const l of M.LANDMARKS) { c.fillStyle = 'rgba(255,255,255,.85)'; c.fillText(l.name, X(l.x), Z(l.z) - 4); }
+  M.SPAWNS.forEach((sp, i) => { c.fillStyle = TEAM_COL[i]; c.globalAlpha = 0.35; c.fillRect(X(sp.x - 22), Z(sp.z - 12), 44 * k, 24 * k); c.globalAlpha = 1; c.fillText(TEAM_NAME[i], X(sp.x), Z(sp.z) + 4); });
+  M.POINTS.forEach((p, i) => { const [owner] = pts[i] || [-1]; c.fillStyle = owner >= 0 ? TEAM_COL[owner] : '#ddd'; c.beginPath(); c.arc(X(p.x), Z(p.z), 11, 0, 7); c.fill(); c.fillStyle = '#000'; c.fillText('ABC'[i], X(p.x), Z(p.z) + 4); c.fillStyle = '#fff'; c.fillText(p.name, X(p.x), Z(p.z) + 24); });
+  for (const o of npcObjs) { c.fillStyle = '#ffd24d'; c.beginPath(); c.arc(X(o.n.x), Z(o.n.z), 4, 0, 7); c.fill(); c.fillText((o.n.role === 'medic' ? '✚ ' : o.n.role === 'ammo' ? '▣ ' : '') + o.n.name, X(o.n.x), Z(o.n.z) - 7); }
+  for (const v of vehs.values()) { if (v.dead || v.team !== me.team) continue; c.fillStyle = '#ffd24d'; c.fillRect(X(v.p.x) - 4, Z(v.p.z) - 4, 8, 8); }
+  for (const r of remotes.values()) { if (!r.alive || r.team !== me.team) continue; c.fillStyle = TEAM_COL[r.team]; c.beginPath(); c.arc(X(r.p.x), Z(r.p.z), 3.5, 0, 7); c.fill(); }
+  if (wp) { c.strokeStyle = '#ffd24d'; c.lineWidth = 3; c.beginPath(); c.arc(X(wp.x), Z(wp.z), 9, 0, 7); c.moveTo(X(wp.x) - 14, Z(wp.z)); c.lineTo(X(wp.x) + 14, Z(wp.z)); c.moveTo(X(wp.x), Z(wp.z) - 14); c.lineTo(X(wp.x), Z(wp.z) + 14); c.stroke(); c.setLineDash([6, 6]); c.beginPath(); c.moveTo(X(me.x), Z(me.z)); c.lineTo(X(wp.x), Z(wp.z)); c.stroke(); c.setLineDash([]); }
+  c.save(); c.translate(X(me.x), Z(me.z)); c.rotate(-me.yaw); c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -11); c.lineTo(-7, 8); c.lineTo(7, 8); c.closePath(); c.fill(); c.stroke(); c.restore();
+}
+bigCv.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); const r = bigCv.getBoundingClientRect();
+  const x = ((e.clientX - r.left) / r.width) * 400 - 200, z = ((e.clientY - r.top) / r.height) * 400 - 200;
+  if (wp && Math.hypot(wp.x - x, wp.z - z) < 10) clearWaypoint();
+  else { const near = M.POINTS.find((p) => Math.hypot(p.x - x, p.z - z) < 14) || M.LANDMARKS.find((p) => Math.hypot(p.x - x, p.z - z) < 12); setWaypoint(near ? near.x : x, near ? near.z : z, near ? near.name : 'Bod'); }
+  drawBigMap();
+});
+$('bmClose').addEventListener('click', () => toggleMap(false));
+$('bmClear').addEventListener('click', () => { clearWaypoint(); drawBigMap(); });
+
 function nameSprite(text, color) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
   const x = cv.getContext('2d'); x.font = 'bold 34px sans-serif'; x.textAlign = 'center';
@@ -945,7 +1046,7 @@ function endSession() {
   for (const b of bulletVis.values()) scene.remove(b.m); bulletVis.clear();
   for (const e of fx) scene.remove(e.m); fx.length = 0;
   roster.clear(); seatOf.clear(); over = null; scoreOn = false;
-  $('score').style.display = 'none'; $('msg').innerHTML = ''; $('caps').innerHTML = ''; $('deathCls').style.display = 'none'; $('scope').style.display = 'none';
+  $('score').style.display = 'none'; $('msg').innerHTML = ''; $('caps').innerHTML = ''; clearWaypoint(); mapOpen = false; $('bigmap').style.display = 'none'; $('npcDlg').style.display = 'none'; $('deathCls').style.display = 'none'; $('scope').style.display = 'none';
   document.body.classList.remove('playing');
   engineSound(-1, 0); gunRoot.visible = false;
   if (selfBody) selfBody.g.visible = false;
@@ -995,6 +1096,7 @@ function onMsg(m) {
     case 'nades': me.nades = m.n; break;
     case 'bombs': me.bombs = m.n; break;
     case 'ammo': me.bombs = m.b; me.rockets = m.r; break;
+    case 'npcok': if (m.wait) showDlg(M.NPCS[m.i]?.name || '', 'Chvíľu počkaj, práve som ti pomohol.'); else { if (m.hp) me.hp = m.hp; if (m.ammo) { me.ammo = {}; me.reloadT = 0; } beep(880, 0.12, 0.12); } break;
     case 'imps': handleImps(m.l); break;
     case 'wall': killWall(m.w, m.roof, false); break;
     case 'wallstate': (m.dead || []).forEach((i) => killWall(i, -1, true)); (m.roofs || []).forEach((i) => killRoof(i, true)); (m.holes || []).forEach(([w, x, y, z, nx, ny, nz]) => addHole(w, x, y, z, nx, ny, nz)); break;
@@ -1082,6 +1184,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Digit1' && !me.seat) setWeapon(me.primary);
   if (e.code === 'Digit2' && !me.seat) setWeapon('pistol');
   if (e.code === 'KeyP') togglePause();
+  if (e.code === 'KeyM') toggleMap();
+  if (e.code === 'KeyE') action('talk');
+  if (e.code === 'Escape' && mapOpen) toggleMap(false);
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'Tab' && !over) { scoreOn = false; $('score').style.display = 'none'; } });
 const canvas = $('c');
@@ -1098,6 +1203,8 @@ document.addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = f
 
 function action(a) {
   if (a === 'pause') { togglePause(); return; }
+  if (a === 'map') { toggleMap(); return; }
+  if (a === 'talk') { if (mode === 'play' && !paused && me.alive) talkNpc(); return; }
   if (mode !== 'play' || paused || !me.alive || ws?.readyState !== 1) return;
   if (a === 'enter') ws.send(JSON.stringify({ t: me.seat ? 'exit' : 'enter' }));
   else if (a === 'seat') { if (me.seat) ws.send(JSON.stringify({ t: 'seat' })); }
@@ -1175,7 +1282,7 @@ document.addEventListener('touchmove', (e) => { if ((mode === 'play' || layoutEd
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault());
 
 // ============ Úprava rozloženia ovládacích prvkov (presun, veľkosť) ============
-const LAYOUT_IDS = ['bFire', 'bFire2', 'bJump', 'bRel', 'bScore', 'bPause', 'bGren', 'bSwap', 'bEnter', 'bSeat', 'bZoom', 'bUp', 'bDown', 'bRed', 'bRocket', 'bBoost'];
+const LAYOUT_IDS = ['bMap', 'bTalk', 'bFire', 'bFire2', 'bJump', 'bRel', 'bScore', 'bPause', 'bGren', 'bSwap', 'bEnter', 'bSeat', 'bZoom', 'bUp', 'bDown', 'bRed', 'bRocket', 'bBoost'];
 function applyLayout() {
   const L = settings.layout || {};
   for (const id of LAYOUT_IDS) {
@@ -1242,6 +1349,7 @@ function updateButtons() {
   const seated = !!me.seat, v = seated ? vehs.get(me.seat.v) : null;
   const near = nearestEnterable();
   const show = (id, on) => { $(id).style.display = on ? 'flex' : 'none'; };
+  const npcNear = nearestNpc(); show('bTalk', !!npcNear && !nearestEnterable());
   show('bEnter', seated || !!near);
   $('bEnter').textContent = seated ? 'VYSTÚP' : 'NASTÚP';
   show('bSeat', seated && !!v && v.def.seats.length > 1);
@@ -1253,7 +1361,8 @@ function updateButtons() {
   show('bRed', !!drv); $('bRed').classList.toggle('on', !!(drv && v.low));
   show('bRel', !seated); show('bGren', !seated || jetD); $('bGren').textContent = jetD ? 'BOMBA' : 'GRANÁT'; show('bSwap', !seated);
   const p = $('prompt');
-  if (!seated && near && !isTouch) { p.style.display = 'block'; p.textContent = `F – nastúpiť (${near.def.name})`; } else p.style.display = 'none';
+  if (!seated && near && !isTouch) { p.style.display = 'block'; p.textContent = `F – nastúpiť (${near.def.name})`; }
+  else if (npcNear && !isTouch) { p.style.display = 'block'; p.textContent = `E – rozprávať (${npcNear.n.name})`; } else p.style.display = 'none';
   const vb = $('vbox');
   if (seated && v) {
     vb.style.display = 'block';
@@ -1550,6 +1659,8 @@ function drawMini() {
     if (v.dead || v.team !== me.team) continue;
     const [sx, sy] = toScr(v.p.x, v.p.z); c.fillStyle = '#ffd24d'; c.fillRect(sx - 3, sy - 3, 6, 6);
   }
+  c.fillStyle = '#ffd24d'; for (const o of npcObjs) { const [sx, sy] = toScr(o.n.x, o.n.z); c.beginPath(); c.arc(sx, sy, 2.5, 0, 7); c.fill(); }
+  if (wp) { let [sx, sy] = toScr(wp.x, wp.z); const dd = Math.hypot(sx - 60, sy - 60); if (dd > 52) { sx = 60 + ((sx - 60) / dd) * 52; sy = 60 + ((sy - 60) / dd) * 52; } c.strokeStyle = '#ffd24d'; c.lineWidth = 2; c.beginPath(); c.moveTo(sx, sy - 6); c.lineTo(sx + 6, sy); c.lineTo(sx, sy + 6); c.lineTo(sx - 6, sy); c.closePath(); c.stroke(); }
   c.restore();
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(60, 53); c.lineTo(55, 65); c.lineTo(65, 65); c.fill();
 }
@@ -1575,6 +1686,8 @@ function handlePad() {
   if (pad.edge[5]) action('gren');
   if (pad.edge[6]) action('zoom');
   if (pad.edge[14] || pad.edge[15]) action('seat');
+  if (pad.edge[12]) action('talk');
+  if (pad.edge[13]) toggleMap();
   if (pad.btn[8]) { if (!scoreOn) { scoreOn = true; renderScore(); } padScore = true; }
   else if (padScore) { padScore = false; if (!over) { scoreOn = false; $('score').style.display = 'none'; } }
 }
@@ -1602,7 +1715,7 @@ function frame(now) {
     if (!paused) { updateMe(dt); sendInput(now); }
     updateHud(dt);
   }
-  updateVehicles(dt); updateRemotes(dt); stepNades(dt); stepBulletVis(dt); stepBricks(dt); updateFx(dt); updateFlags(); updateCamera(dt);
+  updateVehicles(dt); updateRemotes(dt); stepNades(dt); stepBulletVis(dt); stepBricks(dt); updateFx(dt); updateFlags(); updateNpcs(dt); updateNav(); if (mapOpen) { mapT -= dt; if (mapT <= 0) { mapT = 0.25; drawBigMap(); } } updateCamera(dt);
   renderer.render(scene, camera);
   if (settings.showFps) { fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { $('fps').textContent = `${Math.round(fpsN / fpsAcc)} FPS`; fpsAcc = 0; fpsN = 0; } }
 }
@@ -1613,4 +1726,4 @@ showMenu('main');
 requestAnimationFrame(frame);
 const ready = () => setReady(true);
 Promise.all([Mo.loadGuns(), Mo.loadTank()]).then(ready).catch(ready);
-window.__vs = { input, settings, killWall, handleImps, addHole, killRoof, setCam: (c) => { camOverride = c; }, me, remotes, vehs, get M() { return M; }, action, loadMap, get paused() { return paused; }, togglePause };
+window.__vs = { talkNpc, toggleMap, setWaypoint, get wp() { return wp; }, get npcs() { return npcObjs; }, input, settings, killWall, handleImps, addHole, killRoof, setCam: (c) => { camOverride = c; }, me, remotes, vehs, get M() { return M; }, action, loadMap, get paused() { return paused; }, togglePause };
